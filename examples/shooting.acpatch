@@ -1,0 +1,180 @@
+{
+  "format": "fpga-analog-computer-patch",
+  "version": 1,
+  "title": "FANAHCOM: shooting method",
+  "description": "A boundary value problem: the pendulum θ̈ = −(g/L)·sin θ, g/L = (2π/s)², starts at θ(0) = 0; which start velocity brings it to θ(0.4 s) = 135°?\nScaling θ = π·X as in the pendulum example: F1 = sin(πx), I1 gives V = Ẋ/10, I2 gives −X, S1 gives X, P1 = (g/L)/(100·π) = 0.126. The digital input D0 is V(0) (through the inverter S2 into I1's IC). The program shoot.fs (Forth) or shoot.py (Python) runs single runs of 0.4 s and halves the interval of D0 until S1 ends at X = 0.75 (135°). Above V(0) = 0.4 the pendulum goes over the top.",
+  "elements": [
+    {
+      "name": "D0",
+      "kind": "Digital",
+      "x": 40,
+      "y": 40,
+      "setting": 0.2
+    },
+    {
+      "name": "S2",
+      "kind": "Summer",
+      "x": 160,
+      "y": 40
+    },
+    {
+      "name": "I1",
+      "kind": "Integrator",
+      "x": 280,
+      "y": 130,
+      "timeScale": 10
+    },
+    {
+      "name": "I2",
+      "kind": "Integrator",
+      "x": 400,
+      "y": 130,
+      "timeScale": 10
+    },
+    {
+      "name": "S1",
+      "kind": "Summer",
+      "x": 520,
+      "y": 130
+    },
+    {
+      "name": "F1",
+      "kind": "Function",
+      "x": 520,
+      "y": 274,
+      "function": "sin(πx)"
+    },
+    {
+      "name": "P1",
+      "kind": "Potentiometer",
+      "x": 280,
+      "y": 274,
+      "setting": 0.125664,
+      "label": "g/L"
+    }
+  ],
+  "wires": [
+    {
+      "from": "D0",
+      "to": "S2",
+      "port": "in1",
+      "weight": 1
+    },
+    {
+      "from": "S2",
+      "to": "I1",
+      "port": "ic",
+      "weight": 1
+    },
+    {
+      "from": "P1",
+      "to": "I1",
+      "port": "in1",
+      "weight": 1
+    },
+    {
+      "from": "I1",
+      "to": "I2",
+      "port": "in1",
+      "weight": 1
+    },
+    {
+      "from": "I2",
+      "to": "S1",
+      "port": "in1",
+      "weight": 1
+    },
+    {
+      "from": "S1",
+      "to": "F1",
+      "port": "x",
+      "weight": 1
+    },
+    {
+      "from": "F1",
+      "to": "P1",
+      "port": "in",
+      "weight": 1
+    }
+  ],
+  "scope": {
+    "channels": [
+      "S1",
+      "I1",
+      null,
+      null
+    ],
+    "display": "Time",
+    "xChannel": 0,
+    "yChannel": 1,
+    "window": 0
+  },
+  "run": {
+    "icSeconds": 0.001,
+    "opSeconds": 0.4,
+    "mode": "Single",
+    "haltOnOverload": false,
+    "timeScale": 1
+  },
+  "rack": [
+    {
+      "type": "integrator",
+      "row": 0,
+      "at": 0,
+      "elements": [
+        "I1"
+      ]
+    },
+    {
+      "type": "integrator",
+      "row": 0,
+      "at": 1,
+      "elements": [
+        "I2"
+      ]
+    },
+    {
+      "type": "function",
+      "row": 0,
+      "at": 2,
+      "elements": [
+        "F1"
+      ]
+    },
+    {
+      "type": "summer",
+      "row": 0,
+      "at": 3,
+      "elements": [
+        "S1"
+      ]
+    },
+    {
+      "type": "summer",
+      "row": 0,
+      "at": 4,
+      "elements": [
+        "S2"
+      ]
+    },
+    {
+      "type": "pots4",
+      "row": 0,
+      "at": 5,
+      "elements": [
+        "P1",
+        "P2",
+        "P3",
+        "P4"
+      ]
+    },
+    {
+      "type": "digital",
+      "row": 0,
+      "at": 7,
+      "elements": [
+        "D0"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+# .NET
+bin/
+obj/
+.vs/
+*.user
+TestResults/
+
+# Vivado: builds, simulator files, generated test vectors (tools/RtlVectors makes them)
+fpga/syn/build/
+fpga/sim/build/
+fpga/sim/vectors/
+.Xil/
+*.jou
+*.log
+*.str
+*.pb
+*.wdb
+fpga/board/build/
+NA/
+
+# release archives (tools/Make-Release.ps1)
+release/
+
+# the entry board (design 4.12): serial engine vectors, Quartus builds
+fpga/sim/vectors_serial/
+fpga/max1000/build/
+fpga/sim/build_max1000/

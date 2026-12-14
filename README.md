@@ -1,0 +1,94 @@
+# FANAHCOM — the FPGA hybrid computer
+
+**FANAHCOM** (the H stands for *hybrid*) puts a digital computer beside an analog
+computer on one Digilent Arty Z7-20 (Zynq-7020), as the classic hybrid installations
+paired an analog machine with a digital one:
+
+- **the analog machine**: FANACOM's engine in the FPGA, patched on a panel with the
+  classic symbols (16 integrators, 32 summers, potentiometers, multipliers, function
+  generators, comparators; a 1 µs frame; the IDE's SIM gives the same numbers to the bit);
+- **the digital computer**: two 32-bit Forth cores with floating point (HF32, 50 MHz)
+  in the same FPGA, with a *hybrid link* into the engine: a Forth program sets digital
+  inputs and potentiometers, starts runs and reads values between two frames;
+- **on the PC**: the IDE with its Forth window and a Python window, and the package
+  `fanahcom` for Python scripts, notebooks and numpy.
+
+```forth
+.names                           \ the patch the IDE loaded: D0 I1 P2 S1 …
+0.6e P2 pot!  0.25e D0 d!        \ a digital potentiometer, a digital input
+0.001e 0.2e single               \ IC 1 ms, OP 0.2 s, then HOLD
+: wait  begin done? until ;  wait  S1 @peak f.
+```
+
+```python
+from fanahcom import Board
+b = Board.connect()              # the running IDE: SIM or the board
+b.load("examples/sweep.acpatch")
+b.pot["P2"] = 0.25
+r = b.single(ic=0.001, op=0.2)
+print(r.peak["S1"], r.capture["S1"][:5])
+```
+
+## Download
+
+The [releases page](https://github.com/andiepp/FANAHCOM/releases) has:
+
+- **FANAHCOM-Board-1.0.zip**: the boot image for the Arty Z7-20's flash and the script that
+  writes it (AMD Vitis 2023.2 needed for that, free of charge);
+- **FANAHCOM-IDE-1.0-win-x64.zip**: the IDE for Windows 10/11 (64 bit, no installation, its
+  own .NET runtime), with the Python package, the examples and the manuals;
+- **FANAHCOM-Manual-1.0.pdf**: the user manual.
+
+## Examples
+
+`examples/` has three problems, each as a patch with a Forth program and a Python script that
+do the same (manual, section 7):
+
+| Example | Forth | Python | Result on the board |
+|---|---|---|---|
+| Parameter sweep: the overshoot of a step response against the damping | `sweep.fs` | `sweep.py` | within 1e-5 of 1 + exp(−πζ/√(1−ζ²)) |
+| Shooting method: the start velocity that brings a pendulum to 135° at 0.4 s | `shoot.fs` | `shoot.py` | V(0) = 0.369868, as a Runge-Kutta solution |
+| Controlled plant: a PI controller for two lags in series | `control.fs` (every 10 ms) | `control.py` (about every 50 ms) | 14.9 % and about 21 % overshoot (16 % continuous) |
+
+## The repository
+
+| Folder | What |
+|---|---|
+| `analog` | the analog machine and the IDE, from FANACOM 1.3.1: engine library and tests, IDE, FPGA engine, the IDE's manual |
+| `forth` | the Forth cores, the kernel, the Forth app (the IDE's Forth window) and its manual, from ZYNQ-DualCore-FORTH32 4.2.1 |
+| `hybrid` | what joins them: the FPGA top level and pins, the ARM firmware, the hybrid link's tests, tools |
+| `python` | the package `fanahcom` and its tests |
+| `examples` | the three examples |
+| `design` | the design and its decisions |
+| `docs` | the user manual |
+
+## Building
+
+From the repository's folder, with the tools on the PATH (or their folders given to the scripts):
+
+1. **The IDE** (.NET 10 SDK): `dotnet build analog/ide/AnalogComputer.Ide -c Release`.
+2. **The FPGA design** (AMD Vivado 2023.2, about half an hour):
+   `vivado -mode batch -nojournal -nolog -source hybrid/build_hw.tcl`.
+3. **The ARM program** (AMD Vitis 2023.2; compiles the Forth kernel with Python 3 first):
+   `xsct hybrid/sw/build_sw.tcl`, then the boot image: `.\hybrid\sw\build_boot.ps1`.
+4. **Into the board's flash** (jumper JP4 on JTAG): `.\hybrid\sw\program_flash.ps1`, then JP4 on
+   QSPI and switch the board off and on.
+5. **The manuals**: `python tools/Build-Manual.py` (this one), `python analog/tools/Build-Manual.py`
+   (the IDE's), `python forth/tools/manual_pdf.py` (the Forth manual); they need the Python
+   package `markdown` and Microsoft Edge.
+6. **The release archives**: `.\tools\Make-Release.ps1`.
+
+## Tests
+
+| What | How |
+|---|---|
+| Engine and IDE logic | `dotnet test analog/engine/AnalogComputer.Engine.Tests`, `dotnet test analog/ide/AnalogComputer.Panel.Tests`, `FANAHCOM.exe --selftest result.txt` |
+| Firmware parts on the PC | `.\hybrid\sw\test\run_tests.ps1` |
+| The hybrid link and the Forth words against the engine's RTL | `.\hybrid\sim\run_link_test.ps1` and `-Test names` (Vivado's simulator, about 15 minutes each) |
+| The Forth cores | `forth/sim/run_regress.ps1`, `run_dual.ps1`, `run_periph.ps1` (RTL against the instruction set simulator) |
+| The Python package | `python -m unittest discover -s python/tests` (on the SIM; with `FANAHCOM_TEST_PORT` set to the board's serial port also on the board) |
+| On the board | `dotnet run --project hybrid/tools/HybridCheck -- <port>` (the machine's Forth words through the IDE's own board code), `-- --forth <port> <patch> <program.fs>` (a Forth program) |
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). Dr. Andreas Eppinger.

@@ -1,0 +1,31 @@
+# .NET
+bin/
+obj/
+.vs/
+*.user
+TestResults/
+dist/
+publish/
+
+# Python
+__pycache__/
+*.egg-info/
+
+# Vivado / Vitis / Quartus outputs, simulator files, generated test vectors
+build/
+.Xil/
+NA/
+*.jou
+*.log
+*.str
+*.pb
+*.wdb
+clockInfo.txt
+analog/fpga/sim/vectors/
+analog/fpga/sim/vectors_serial/
+
+# release archives (tools/Make-Release.ps1), local files
+release/
+datasheets/
+docs/_manual.html
+forth/app/*.exe

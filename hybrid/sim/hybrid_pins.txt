@@ -1,0 +1,9 @@
+0 pin@ . 1 pin@ . 2 pin@ . 3 pin@ . 4 pin@ .
+$100300 @ . $10030C @ . $100310 @ .
+0 15 claim
+4 15 claim $100310 @ .
+4 output 4 low 4 pin@ .
+0 output
+1 high 1 pin@ .
+: wait 2000 0 do loop ;  wait wait wait wait wait
+.temp 0 adc@ . 8 adc@ .

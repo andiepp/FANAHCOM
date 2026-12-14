@@ -1,0 +1,182 @@
+{
+  "format": "fpga-analog-computer-patch",
+  "version": 1,
+  "title": "FANAHCOM: controlled plant",
+  "description": "The plant: two first-order lags in series, ẏ1 = u − y1 (τ1 = 1 s) and 2·ẏ2 = y1 − y2 (τ2 = 2 s), G(s) = 1/((s + 1)(2s + 1)).\nI1 gives −y1 (P1 the input gain, P2 = 1/τ1), I2 gives y2 (P3 = P4 = 1/τ2), k0 = 1. The digital input D0 is the control value u; D1 only shows the set point on the scope. The program control.fs runs a PI controller in Forth every 10 ms, control.py one in Python (about every 50 ms, through the IDE): IC, then OP while the controller steps the set point to 0.5. Without a controller, D0 = 0.5 gives the plant's open-loop step response.",
+  "elements": [
+    {
+      "name": "D0",
+      "kind": "Digital",
+      "x": 40,
+      "y": 130,
+      "setting": 0.5
+    },
+    {
+      "name": "P1",
+      "kind": "Potentiometer",
+      "x": 160,
+      "y": 130,
+      "setting": 1,
+      "label": "gain"
+    },
+    {
+      "name": "I1",
+      "kind": "Integrator",
+      "x": 280,
+      "y": 130,
+      "timeScale": 1
+    },
+    {
+      "name": "P2",
+      "kind": "Potentiometer",
+      "x": 280,
+      "y": 256,
+      "setting": 1,
+      "label": "1/τ1"
+    },
+    {
+      "name": "P3",
+      "kind": "Potentiometer",
+      "x": 400,
+      "y": 130,
+      "setting": 0.5,
+      "label": "1/τ2"
+    },
+    {
+      "name": "I2",
+      "kind": "Integrator",
+      "x": 520,
+      "y": 130,
+      "timeScale": 1
+    },
+    {
+      "name": "P4",
+      "kind": "Potentiometer",
+      "x": 520,
+      "y": 256,
+      "setting": 0.5,
+      "label": "1/τ2"
+    },
+    {
+      "name": "D1",
+      "kind": "Digital",
+      "x": 40,
+      "y": 310,
+      "setting": 0.5
+    }
+  ],
+  "wires": [
+    {
+      "from": "D0",
+      "to": "P1",
+      "port": "in",
+      "weight": 1
+    },
+    {
+      "from": "P1",
+      "to": "I1",
+      "port": "in1",
+      "weight": 1
+    },
+    {
+      "from": "I1",
+      "to": "P2",
+      "port": "in",
+      "weight": 1
+    },
+    {
+      "from": "P2",
+      "to": "I1",
+      "port": "in2",
+      "weight": 1
+    },
+    {
+      "from": "I1",
+      "to": "P3",
+      "port": "in",
+      "weight": 1
+    },
+    {
+      "from": "P3",
+      "to": "I2",
+      "port": "in1",
+      "weight": 1
+    },
+    {
+      "from": "I2",
+      "to": "P4",
+      "port": "in",
+      "weight": 1
+    },
+    {
+      "from": "P4",
+      "to": "I2",
+      "port": "in2",
+      "weight": 1
+    }
+  ],
+  "scope": {
+    "channels": [
+      "I2",
+      "D0",
+      "D1",
+      null
+    ],
+    "display": "Time",
+    "xChannel": 0,
+    "yChannel": 1,
+    "window": 0
+  },
+  "run": {
+    "icSeconds": 0.01,
+    "opSeconds": 10,
+    "mode": "Manual",
+    "haltOnOverload": false,
+    "timeScale": 1
+  },
+  "rack": [
+    {
+      "type": "integrator",
+      "row": 0,
+      "at": 0,
+      "elements": [
+        "I1"
+      ]
+    },
+    {
+      "type": "integrator",
+      "row": 0,
+      "at": 1,
+      "elements": [
+        "I2"
+      ]
+    },
+    {
+      "type": "pots4",
+      "row": 0,
+      "at": 2,
+      "elements": [
+        "P1",
+        "P2",
+        "P3",
+        "P4"
+      ]
+    },
+    {
+      "type": "digital",
+      "row": 0,
+      "at": 4,
+      "elements": [
+        "D0"
+      ]
+    },
+    {
+      "type": "digital",
+      "row": 0,
+      "at": 5,
+      "elements": [
+        "D1"
+      ]
+    }
+  ]
+}

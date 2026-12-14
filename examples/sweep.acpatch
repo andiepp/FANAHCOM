@@ -1,0 +1,177 @@
+{
+  "format": "fpga-analog-computer-patch",
+  "version": 1,
+  "title": "FANAHCOM: parameter sweep",
+  "description": "A second-order system steps from rest to x∞ = 0.4: ẍ + 2ζω·ẋ + ω²·x = ω²·x∞, ω = 2π·10/s (10 Hz).\nI1 gives v = ẋ/100, I2 gives −x, S1 gives x; k0 = 100 on both, so P1 = ω²/100² = 0.395, P3 = x∞·P1 = 0.158 (from R1 = −1) and P2 = 2ζω/100 = 1.2566·ζ (ζ up to 0.79). P2 is digital: the program sweep.fs (Forth) or sweep.py (Python) sets ζ, runs single runs of 0.2 s and reads the overshoot from S1's peak, against the theory x_max/x∞ = 1 + exp(−πζ/√(1−ζ²)).",
+  "elements": [
+    {
+      "name": "R1",
+      "kind": "Reference",
+      "x": 40,
+      "y": 40,
+      "setting": -1
+    },
+    {
+      "name": "P3",
+      "kind": "Potentiometer",
+      "x": 160,
+      "y": 40,
+      "setting": 0.157914,
+      "label": "x∞·ω²"
+    },
+    {
+      "name": "I1",
+      "kind": "Integrator",
+      "x": 280,
+      "y": 130,
+      "timeScale": 100
+    },
+    {
+      "name": "I2",
+      "kind": "Integrator",
+      "x": 400,
+      "y": 130,
+      "timeScale": 100
+    },
+    {
+      "name": "S1",
+      "kind": "Summer",
+      "x": 520,
+      "y": 130
+    },
+    {
+      "name": "P1",
+      "kind": "Potentiometer",
+      "x": 400,
+      "y": 274,
+      "setting": 0.394784,
+      "label": "ω²"
+    },
+    {
+      "name": "P2",
+      "kind": "Potentiometer",
+      "x": 160,
+      "y": 220,
+      "setting": 0.25132,
+      "label": "ζ (Forth)",
+      "digital": true
+    }
+  ],
+  "wires": [
+    {
+      "from": "R1",
+      "to": "P3",
+      "port": "in",
+      "weight": 1
+    },
+    {
+      "from": "P3",
+      "to": "I1",
+      "port": "in3",
+      "weight": 1
+    },
+    {
+      "from": "P1",
+      "to": "I1",
+      "port": "in1",
+      "weight": 1
+    },
+    {
+      "from": "P2",
+      "to": "I1",
+      "port": "in2",
+      "weight": 1
+    },
+    {
+      "from": "I1",
+      "to": "P2",
+      "port": "in",
+      "weight": 1
+    },
+    {
+      "from": "I1",
+      "to": "I2",
+      "port": "in1",
+      "weight": 1
+    },
+    {
+      "from": "I2",
+      "to": "S1",
+      "port": "in1",
+      "weight": 1
+    },
+    {
+      "from": "S1",
+      "to": "P1",
+      "port": "in",
+      "weight": 1
+    }
+  ],
+  "scope": {
+    "channels": [
+      "S1",
+      "I1",
+      null,
+      null
+    ],
+    "display": "Time",
+    "xChannel": 0,
+    "yChannel": 1,
+    "window": 0
+  },
+  "run": {
+    "icSeconds": 0.001,
+    "opSeconds": 0.2,
+    "mode": "Single",
+    "haltOnOverload": false,
+    "timeScale": 1
+  },
+  "rack": [
+    {
+      "type": "integrator",
+      "row": 0,
+      "at": 0,
+      "elements": [
+        "I1"
+      ]
+    },
+    {
+      "type": "integrator",
+      "row": 0,
+      "at": 1,
+      "elements": [
+        "I2"
+      ]
+    },
+    {
+      "type": "summer",
+      "row": 0,
+      "at": 2,
+      "elements": [
+        "S1"
+      ]
+    },
+    {
+      "type": "references4",
+      "row": 0,
+      "at": 3,
+      "elements": [
+        "R1",
+        "R2",
+        "R3",
+        "R4"
+      ]
+    },
+    {
+      "type": "pots4",
+      "row": 0,
+      "at": 7,
+      "elements": [
+        "P1",
+        "P2",
+        "P3",
+        "P4"
+      ]
+    }
+  ]
+}

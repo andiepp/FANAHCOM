@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\AnalogComputer.Panel\AnalogComputer.Panel.csproj" />
+    <!-- FANAHCOM (design D6): the Forth window, the dual-core Forth app inside the IDE -->
+    <ProjectReference Include="..\..\..\forth\app\src\ZynqForth\ZynqForth.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>FANAHCOM</AssemblyName>
+    <Version>1.0.0</Version>
+    <Product>FANAHCOM</Product>
+    <Authors>Dr. Andreas Eppinger</Authors>
+    <Description>FANAHCOM, the FPGA hybrid computer: the analog machine on a patch panel with classic symbols, live SIM or the board, scope; the Forth and Python windows.</Description>
+    <!-- drawn by IconMaker.cs; redraw with the program's icon option (see App.xaml.cs) -->
+    <ApplicationIcon>app.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="app.ico" />
+    <!-- the manual (F1), built by tools/Build-Manual.py -->
+    <None Include="..\..\docs\Manual.pdf" Link="Manual.pdf" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\docs\Manual.pdf')" />
+    <!-- FANAHCOM (design 5): the Python package beside the IDE, for the Python window's scripts -->
+    <None Include="..\..\..\python\fanahcom\*.py" Link="python\fanahcom\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+
+</Project>
