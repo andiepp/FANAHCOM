@@ -22,7 +22,7 @@ public static class PanelCompiler
         // switches, buttons and digital inputs are inputs to the engine (slots the host, the board or
         // the Forth cores write, design 6.11, FANAHCOM 3.6)
         var cap = doc.Capacity;
-        var patch = new Patch { Capacity = cap with { Potentiometers = cap.Potentiometers + 1, Inputs = cap.Inputs + cap.Switches + cap.Buttons + cap.Digitals + cap.LineIns } };
+        var patch = new Patch { Capacity = cap with { Potentiometers = cap.Potentiometers + 1, Inputs = cap.Inputs + cap.Switches + cap.Buttons + cap.Digitals + cap.LineIns + cap.Accels } };
         var probed = new HashSet<string>(doc.Scope.Channels.Where(c => c is not null)!, StringComparer.Ordinal);
         // an LED shows the value slot of each source: a potentiometer there needs one of its own
         foreach (var w in doc.Wires)
@@ -104,7 +104,7 @@ public static class PanelCompiler
                 case ElementKind.Reference:
                     patch.Reference(e.Name, e.Setting < 0 ? -1 : 1);
                     break;
-                case ElementKind.Input or ElementKind.Switch or ElementKind.Button or ElementKind.Digital or ElementKind.LineIn:
+                case ElementKind.Input or ElementKind.Switch or ElementKind.Button or ElementKind.Digital or ElementKind.LineIn or ElementKind.Accel:
                     patch.Input(e.Name);
                     break;
                 case ElementKind.Generator:

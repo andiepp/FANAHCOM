@@ -645,7 +645,7 @@ without a board.
 | Analog inputs | A0 … A8 | A0 … A7 |
 | Frame | 1 or 2 µs | 2, 5 or 10 µs |
 | Capture | 4,096 samples a channel | 1,024 samples a channel |
-| Board's own | SW0, SW1, BTN0 … BTN3, LD4, LD5 | the button USER, LED0 … LED7 |
+| Board's own | SW0, SW1, BTN0 … BTN3, LD4, LD5 | the button USER, LED0 … LED7, the accelerometer AX, AY, AZ |
 | Stream, startup patch | yes | no |
 
 **Loading.** The board's configuration is `fanacom_max1000.pof` (or
@@ -662,8 +662,11 @@ choose the board's USB-Blaster, mode JTAG, and either
 Arty. The IDE reads from the board which one it is: the status line shows
 BOARD MAX1000, and the palette, the rack and the frames switch to the small
 machine. A patch that is too big for it shows what is missing in the status
-line. Every example fits except *Switch, lag and LED*, which needs the Arty's
-switch.
+line. Every example fits except *Switch, lag and LED* (the Arty's switch),
+*FANAHCOM: parameter sweep* (a digital input) and *FANAHCOM: line in through a
+1 kHz filter* (the Pmod I2S2); *MAX1000: tilt the board* in turn needs the
+MAX1000's accelerometer, and SIM switches to the MAX1000 when it is opened
+without a board.
 
 **Pins** (the header, 3.3 V logic):
 
@@ -681,8 +684,26 @@ their own, in the palette as *LED* and in the rack's MAX1000 field: one input
 each, dark at 0 MU and below, full at +1 MU. While the patch leaves them free,
 LED0 … LED3 are the machine's lamps: **IC, OP, HOLD and overload**.
 
-FANACOM 1.4 added the MAX1000's accelerometer (the elements AX, AY, AZ); this IDE does not
-offer them yet, and runs the board's other elements as before.
+**Accelerometer.** The MAX1000 carries a 3-axis accelerometer, an ST LIS3DH.
+Its axes are the elements **AX, AY and AZ** (in the palette as *Acceleration*,
+in the rack's ACCELEROMETER field): sources like the analog inputs, each with a
+new reading 1,344 times a second at 12 bits. The chip's full scale is ±1 MU:
+±2 g by default, so 1 g is 0.5 MU and a board lying flat gives AZ ≈ +0.5.
+An axis reads +1 g when it points up: **+X** points across the board towards
+the edge with the eight LEDs, **+Y** along it towards the USB connector, and
+**+Z** out of the side with the components.
+
+Right click on an axis → **Full scale** chooses ±2, 4, 8 or 16 g; it is one
+setting for all three axes and is saved with the patch. The equations show
+each axis with its scale, for example `AX = a_x / 2 g`. The chip's zero is
+not exact (a few hundredths of a g) and its readings vary by about 5 … 13 mg
+(RMS) at rest; a patch that needs an exact zero subtracts it with a
+potentiometer on a reference, and one that needs a quieter value smooths it
+with an integrator (a first-order lag). In SIM, and with a MAX1000
+configuration older than FANACOM 1.4 (logic version 1.1), an axis is a value
+set like an input's: the mouse wheel or a double click, −1 … +1.
+
+![The example "MAX1000: tilt the board" in the rack: the ACCELEROMETER field beside the MAX1000's own](images/tilt-rack.png)
 
 ## Forth on the analog machine
 
@@ -3205,6 +3226,7 @@ The **Examples** menu has:
 | FANAHCOM: shooting method | A pendulum to 135° (section 21.2). |
 | FANAHCOM: controlled plant | A PI controller in Forth or Python (section 21.3). |
 | FANAHCOM: line in through a 1 kHz filter | Line in through a first-order filter to line out (section 10.5). |
+| MAX1000: tilt the board | A ball rolls on a plane between two walls; the plane is the MAX1000, its slope the accelerometer's AX (chapter 11). |
 
 The IDE's `examples` folder holds the hybrid examples as files: each patch (`.acpatch`) with its
 Forth program (`.fs`) and Python script (`.py`), and `line-filter.acpatch`. The repository's
@@ -3334,7 +3356,7 @@ In the **Forth cores**:
 | Firmware (ARM program) | 2.1, continuing FANACOM's numbering; the hello says wrapper 3.4, firmware 2.1 (2.0: without line in and line out) |
 | IDE | 1.1 |
 | Python package `fanahcom` | 1.1.0 |
-| Analog machine | FANACOM 1.3.1 (Arty Z7-20), with the hybrid link |
+| Analog machine | FANACOM 1.3.1 (Arty Z7-20), with the hybrid link; the MAX1000's accelerometer from FANACOM 1.4 |
 | Forth | ZYNQ-DualCore-FORTH32 4.2.1, with the machine's words |
 
 Limits of this version:
@@ -3348,7 +3370,6 @@ Limits of this version:
 - The engine's audio output has no patch element in the IDE yet.
 - At 97.656 kHz a Forth loop that writes every sample cannot keep line out's
   FIFO filled; the patch's line out and line in work at both rates.
-- The IDE does not offer the MAX1000's accelerometer of FANACOM 1.4 yet.
 
 ---
 
@@ -3359,7 +3380,7 @@ Arty and Zynq are trademarks of their owners.
 ## Building from the sources
 
 The source is at github.com/andiepp/FANAHCOM. The repository has three parts: `analog` (the
-analog machine and the IDE, from FANACOM 1.3.1), `forth` (the Forth cores and the Forth window,
+analog machine and the IDE, from FANACOM 1.3.1, with 1.4's MAX1000 accelerometer), `forth` (the Forth cores and the Forth window,
 from ZYNQ-DualCore-FORTH32 4.2.1) and `hybrid` (what joins them). The README lists the steps:
 
 - the IDE: .NET 10 SDK, `dotnet build analog/ide/AnalogComputer.Ide -c Release`;

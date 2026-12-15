@@ -57,7 +57,7 @@ to line out (manual, section 10.5):
 
 | Folder | What |
 |---|---|
-| `analog` | the analog machine and the IDE, from FANACOM 1.3.1: engine library and tests, IDE, FPGA engine, the IDE's manual |
+| `analog` | the analog machine and the IDE, from FANACOM 1.3.1 (with 1.4's MAX1000 accelerometer): engine library and tests, IDE, FPGA engine, the IDE's manual |
 | `forth` | the Forth cores, the kernel, the Forth app (the IDE's Forth window) and its manual, from ZYNQ-DualCore-FORTH32 4.2.1 |
 | `hybrid` | what joins them: the FPGA top level and pins, the ARM firmware, the hybrid link's tests, tools, the board tests of line in and out (`hybrid/board`) |
 | `python` | the package `fanahcom` and its tests |

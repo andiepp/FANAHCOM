@@ -34,6 +34,7 @@ public sealed class Board : IMachine
     private readonly int[] channelSlot = [-1, -1, -1, -1];
     private readonly BoardProfile profile;
     private int zeroSlot;
+    private int accelCode = -1;                 // the accelerometer's full scale as last written (-1: not yet)
     private string?[] channels = new string?[4];
     private RunMode runMode = RunMode.Manual;
     private RunSettings run = new();
@@ -202,6 +203,10 @@ public sealed class Board : IMachine
 
     /// <summary>FANAHCOM: the board's image has the Pmod I2S2 codec (design/pmod-i2s2.md).</summary>
     public bool Line => link.Info is { IsHybrid: true } i && i.WrapperVersion >= H.LineVersion;
+
+    /// <summary>The board reads its accelerometer into the patch (the MAX1000 from logic version 1.1, which its
+    /// hello sends in the firmware field); on an older image the axes are values the IDE sets, as in SIM.</summary>
+    public bool Accelerometer => link.Info is { } i && i.Profile.Capacity.Accels > 0 && i.Firmware >= SerialImage.AccelVersion;
     public Snapshot? Latest => latest;
     public string? Error { get; private set; }
     public Table? Table { get; private set; }
@@ -231,6 +236,8 @@ public sealed class Board : IMachine
             .Select(e => (e.Name, Index: Panel.BoardSupport.KeyIndex(e, profile), Negative: e.OffValue < 0, Value: Panel.BoardSupport.KeyValue(e))).ToArray();
         var colours = doc.Wires.Where(w => doc.Find(w.To) is { } light && Panel.BoardSupport.IsLight(light.Kind))
             .Select(w => (Index: Panel.BoardSupport.ColourIndex(doc[w.To], w.Port), Source: w.From)).ToArray();
+        var axes = doc.Elements.Where(e => e.Kind == ElementKind.Accel).Select(e => (e.Name, Index: e.Number, e.Setting)).ToArray();
+        int fullScale = SerialImage.AccelCode(doc.Run.AccelFullScale);
         bool halt = doc.Run.HaltOnOverload;
         if (table is null)
         {
@@ -325,6 +332,20 @@ public sealed class Board : IMachine
                 foreach (var (name, value) in lineIns)    // an image without the codec: the panel's values, as in SIM
                     if (table.HasSlot(name))
                         writes.Add(new(H.Value + table.SlotOf(name), (ulong)table.Formats.ToValue(Math.Clamp(value, -1, 1)) & 0xFFFF_FFFF));
+            if (Accelerometer)
+            {
+                // the board writes each axis's readings into its slot; the chip's full scale when it changes
+                writes.AddRange(Panel.BoardSupport.AccelMaps([.. axes.Select(a => (a.Name, a.Index))], table, profile));
+                if (boardTable is null || fullScale != accelCode)
+                {
+                    writes.Add(new(SerialImage.AccelControl, (ulong)fullScale));
+                    accelCode = fullScale;
+                }
+            }
+            else
+                foreach (var axis in axes)     // a board without the accelerometer: the axes' values, as in SIM
+                    if (table.HasSlot(axis.Name))
+                        writes.Add(new(H.Value + table.SlotOf(axis.Name), (ulong)table.Formats.ToValue(Math.Clamp(axis.Setting, -1, 1)) & 0xFFFF_FFFF));
             // a channel that is off reads a slot no element writes, kept at 0 (its output stays at 1.65 V)
             zeroSlot = table.SlotNames.Length < profile.MaxSlots ? profile.ZeroSlot : 0;
             writes.Add(new(H.Value + zeroSlot, 0));

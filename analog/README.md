@@ -1,6 +1,6 @@
 # analog — the analog machine and the IDE
 
-The analog machine of FANAHCOM and the IDE, from FANACOM 1.3.1: the engine library and its tests
+The analog machine of FANAHCOM and the IDE, from FANACOM 1.3.1 (with the MAX1000 accelerometer of FANACOM 1.4): the engine library and its tests
 (`engine`), the IDE and its panel library and tests (`ide`), the FPGA engine and its testbenches
 (`fpga`; FANAHCOM builds it with `../hybrid/build_hw.tcl`), the IDE's manual (`docs`, built by
 `tools/Build-Manual.py`).
