@@ -7,7 +7,7 @@ and read its results, the way the hybrid installations of the 1960s paired an an
 with a digital one. This manual covers all of it: the IDE and the analog machine, the Forth
 cores and their window, Python scripts, and how the parts work together.
 
-As of 2026-12-15, for FANAHCOM 1.0 with firmware 2.1.
+As of 2026-12-15, for FANAHCOM 1.1 with firmware 2.1.
 
 ![The patch editor with the harmonic oscillator](images/editor.png)
 
@@ -3330,10 +3330,10 @@ In the **Forth cores**:
 
 | | Version |
 |---|---|
-| FANAHCOM | 1.0 |
+| FANAHCOM | 1.1 (1.0: without line in and line out) |
 | Firmware (ARM program) | 2.1, continuing FANACOM's numbering; the hello says wrapper 3.4, firmware 2.1 (2.0: without line in and line out) |
-| IDE | 1.0 |
-| Python package `fanahcom` | 1.0.0 |
+| IDE | 1.1 |
+| Python package `fanahcom` | 1.1.0 |
 | Analog machine | FANACOM 1.3.1 (Arty Z7-20), with the hybrid link |
 | Forth | ZYNQ-DualCore-FORTH32 4.2.1, with the machine's words |
 

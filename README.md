@@ -35,14 +35,11 @@ print(r.peak["S1"], r.capture["S1"][:5])
 
 The [releases page](https://github.com/andiepp/FANAHCOM/releases) has:
 
-- **FANAHCOM-Board-1.0.zip**: the boot image for the Arty Z7-20's flash and the script that
+- **FANAHCOM-Board-1.1.zip**: the boot image for the Arty Z7-20's flash and the script that
   writes it (AMD Vitis 2023.2 needed for that, free of charge);
-- **FANAHCOM-IDE-1.0-win-x64.zip**: the IDE for Windows 10/11 (64 bit, no installation, its
+- **FANAHCOM-IDE-1.1-win-x64.zip**: the IDE for Windows 10/11 (64 bit, no installation, its
   own .NET runtime), with the Python package, the examples and the manual;
-- **FANAHCOM-Manual-1.0.pdf**: the user manual.
-
-Line in and line out (firmware 2.1) came after release 1.0: until the next release, build them
-from the sources.
+- **FANAHCOM-Manual-1.1.pdf**: the user manual.
 
 ## Examples
 

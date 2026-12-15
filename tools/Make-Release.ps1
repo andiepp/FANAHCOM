@@ -40,7 +40,7 @@ in the IDE and in its Forth window. The board needs FANAHCOM in its flash
 
 python\fanahcom  the Python package; the IDE's Python window uses it from here. For scripts
                  outside the IDE: put this python folder on PYTHONPATH (needs numpy).
-examples         the three examples: patches (.acpatch), Forth programs (.fs), Python (.py)
+examples         the examples: patches (.acpatch), Forth programs (.fs), Python (.py)
 
 https://github.com/andiepp/FANAHCOM - Dr. Andreas Eppinger - MIT licence
 "@ | Set-Content -Encoding utf8 (Join-Path $ide 'README.txt')
