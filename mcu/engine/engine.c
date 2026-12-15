@@ -1,0 +1,314 @@
+/*
+ * The analog engine in C: Engine.cs (FANACOM's bit-exact model) translated line by line, semi-implicit
+ * pass only. Every rounding and limit is the model's; see engine.h.
+ */
+#include "engine.h"
+#include "sine_table.h"
+#include <string.h>
+
+#define VF          30                          /* Formats.ValueFrac */
+#define CF          20                          /* Formats.CoefFrac */
+#define STATE_SHIFT 16                          /* StateFrac - ValueFrac */
+#define ONE         (1LL << VF)
+#define LIMIT       (ONE + (ONE >> 2))          /* 1.25 MU */
+#define STATE_ONE   (1LL << 46)
+#define STATE_LIMIT (STATE_ONE + (STATE_ONE >> 2))
+#define COEF_HALF   (1LL << (CF - 1))
+#define VALUE_HALF  (1LL << (VF - 1))
+#define STATE_HALF  (1LL << (STATE_SHIFT - 1))
+#define PHASE_BITS  48
+#define PHASE_MASK  ((1LL << PHASE_BITS) - 1)
+#define HALF_PERIOD (1LL << (PHASE_BITS - 1))
+#define INTERVALS   1024
+
+enum { SEQ_NONE, SEQ_REPETITIVE, SEQ_SINGLE };
+
+#if defined(__GNUC__)
+#define INLINE static inline __attribute__((always_inline))
+#else
+#define INLINE static inline
+#endif
+
+int64_t ac_mul_shr34(int64_t a, int64_t b)
+{
+    uint64_t ua = (uint64_t)a, ub = (uint64_t)b;
+    uint64_t al = (uint32_t)ua, ah = ua >> 32, bl = (uint32_t)ub, bh = ub >> 32;
+    uint64_t ll = al * bl, lh = al * bh, hl = ah * bl, hh = ah * bh;
+    uint64_t mid = (ll >> 32) + (uint32_t)lh + (uint32_t)hl;
+    uint64_t lo = (mid << 32) | (uint32_t)ll;
+    uint64_t hi = hh + (lh >> 32) + (hl >> 32) + (mid >> 32);
+    if (a < 0) hi -= ub;                        /* two's complement product, 128 bits */
+    if (b < 0) hi -= ua;
+    uint64_t lo2 = lo + (1ULL << 33);
+    hi += lo2 < lo;
+    return (int64_t)((lo2 >> 34) | (hi << 30)); /* bits 97..34 */
+}
+
+INLINE int64_t clamp64(int64_t v, int64_t lo, int64_t hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+INLINE int64_t term_value(const ac_engine_t *e, int t)
+{
+    const ac_term_t *x = &e->terms[t];
+    return ((int64_t)e->values[x->slot] * x->coef + COEF_HALF) >> CF;
+}
+
+INLINE int64_t sum(const ac_engine_t *e, int first, int count)
+{
+    const ac_term_t *x = &e->terms[first], *end = x + count;
+    const int32_t *v = e->values;
+    int64_t s = 0;
+    for (; x < end; x++)
+        s += ((int64_t)v[x->slot] * x->coef + COEF_HALF) >> CF;
+    return s;
+}
+
+INLINE void set(ac_engine_t *e, int slot, int64_t raw)
+{
+    if (raw > ONE || raw < -ONE) {
+        e->overload[slot] = 1;
+        e->any_overload = 1;
+    }
+    int32_t v = (int32_t)clamp64(raw, -LIMIT, LIMIT);
+    e->values[slot] = v;
+    int32_t a = v < 0 ? -v : v;
+    if (a > e->peak[slot])
+        e->peak[slot] = a;
+}
+
+INLINE int64_t limit_state(ac_engine_t *e, int64_t s, int slot)
+{
+    if (s > STATE_ONE || s < -STATE_ONE) {
+        e->overload[slot] = 1;
+        e->any_overload = 1;
+    }
+    return clamp64(s, -STATE_LIMIT, STATE_LIMIT);
+}
+
+INLINE void output(ac_engine_t *e, int i, int slot)
+{
+    set(e, slot, -((e->state[i] + STATE_HALF) >> STATE_SHIFT));
+}
+
+INLINE int64_t interpolate(int64_t phase)
+{
+    int64_t index = phase >> (PHASE_BITS - 10);
+    int64_t frac = (phase >> (PHASE_BITS - 32)) & 0x3FFFFF;
+    int64_t y0 = ac_sine[index], y1 = ac_sine[index + 1];
+    return y0 + (((y1 - y0) * frac + (1LL << 21)) >> 22);
+}
+
+INLINE int64_t wave(int w, int64_t phase)
+{
+    if (w == AC_SINE) return interpolate(phase);
+    if (w == AC_RAMP) return (phase >> (PHASE_BITS - 1 - VF)) - ONE;
+    return phase < HALF_PERIOD ? ONE : -ONE;
+}
+
+INLINE int64_t lookup(const int32_t *points, int64_t x)
+{
+    x = clamp64(x, -ONE, ONE);
+    const int shift = VF + 1 - 10;
+    int64_t u = x + ONE;
+    int64_t index = u >> shift;
+    if (index > INTERVALS - 1) index = INTERVALS - 1;
+    int64_t frac = u - (index << shift);
+    int64_t y0 = points[index], y1 = points[index + 1];
+    return y0 + (((y1 - y0) * frac + (1LL << (shift - 1))) >> shift);
+}
+
+static void evaluate(ac_engine_t *e, int i)
+{
+    const ac_entry_t *en = &e->entries[i];
+    switch (en->kind) {
+    case AC_SUMMER:
+        set(e, en->out, -sum(e, en->first, en->count));
+        break;
+    case AC_SCALE:
+        set(e, en->out, term_value(e, en->first));
+        break;
+    case AC_MULTIPLIER: {
+        int64_t a = clamp64(term_value(e, en->first), -LIMIT, LIMIT);
+        int64_t b = clamp64(term_value(e, en->first + 1), -LIMIT, LIMIT);
+        set(e, en->out, (a * b + VALUE_HALF) >> VF);
+        break;
+    }
+    case AC_FUNCTION:
+        set(e, en->out, lookup(e->functions[en->fn], term_value(e, en->first)));
+        break;
+    case AC_GENERATOR: {
+        const ac_generator_t *g = &e->generators[en->fn];
+        set(e, en->out, (wave(g->wave, e->state[i]) * g->amp + COEF_HALF) >> CF);
+        break;
+    }
+    case AC_COMPARATOR: {
+        int64_t c = sum(e, en->first + 2, en->count - 2);
+        set(e, en->out, term_value(e, c >= 0 ? en->first : en->first + 1));
+        break;
+    }
+    }
+}
+
+static void pass_ic(ac_engine_t *e)
+{
+    for (int k = 0; k < e->ngen_entries; k++)
+        e->state[e->gen_entries[k]] = 0;
+    for (int i = 0; i < e->nentries; i++) {
+        const ac_entry_t *en = &e->entries[i];
+        if (en->kind == AC_INTEGRATOR) {
+            int64_t ic = sum(e, en->first, en->split);
+            e->state[i] = limit_state(e, (int64_t)((uint64_t)ic << STATE_SHIFT), en->out);
+            output(e, i, en->out);
+        } else {
+            evaluate(e, i);
+        }
+    }
+}
+
+static void pass_algebraic(ac_engine_t *e)
+{
+    for (int i = 0; i < e->nentries; i++)
+        if (e->entries[i].kind != AC_INTEGRATOR)
+            evaluate(e, i);
+}
+
+static void pass_semi_implicit(ac_engine_t *e)
+{
+    for (int k = 0; k < e->ngen_entries; k++) {
+        int i = e->gen_entries[k];
+        e->state[i] = (e->state[i] + e->generators[e->entries[i].fn].step) & PHASE_MASK;
+    }
+    for (int i = 0; i < e->nentries; i++) {
+        const ac_entry_t *en = &e->entries[i];
+        if (en->kind == AC_INTEGRATOR) {
+            int64_t s = sum(e, en->first + en->split, en->count - en->split);
+            e->state[i] = limit_state(e, e->state[i] + ac_mul_shr34(s, en->gain), en->out);
+            output(e, i, en->out);
+        } else {
+            evaluate(e, i);
+        }
+    }
+}
+
+static void install(ac_engine_t *e, const ac_table_t *t, int carry)
+{
+    /* values by slot and states by entry carry over (exact for the same table; the IDE keeps names in place) */
+    for (int i = 0; i < t->nentries; i++) {
+        int keep = carry && i < e->nentries && e->entries[i].kind == t->entries[i].kind
+                   && (t->entries[i].kind == AC_INTEGRATOR || t->entries[i].kind == AC_GENERATOR);
+        if (!keep)
+            e->state[i] = 0;
+    }
+    if (carry) {
+        for (int s = t->nslots; s < AC_MAX_SLOTS; s++)
+            e->values[s] = 0;
+    } else {
+        memset(e->values, 0, sizeof e->values);
+    }
+    e->table = t;
+    e->nslots = t->nslots;
+    e->nentries = t->nentries;
+    e->nterms = t->nterms;
+    memcpy(e->entries, t->entries, t->nentries * sizeof *t->entries);
+    memcpy(e->terms, t->terms, t->nterms * sizeof *t->terms);
+    for (int k = 0; k < t->nfunctions; k++)
+        e->functions[k] = t->functions[k];
+    memcpy(e->generators, t->generators, t->ngenerators * sizeof *t->generators);
+    e->ngen_entries = 0;
+    for (int i = 0; i < t->nentries; i++)
+        if (t->entries[i].kind == AC_GENERATOR)
+            e->gen_entries[e->ngen_entries++] = (uint16_t)i;
+    memset(e->overload, 0, sizeof e->overload);
+    memset(e->peak, 0, sizeof e->peak);
+    e->any_overload = 0;
+    for (int k = 0; k < t->nconstants; k++)
+        e->values[t->constants[k].slot] = t->constants[k].value;
+}
+
+void ac_init(ac_engine_t *e, const ac_table_t *t)
+{
+    memset(e, 0, sizeof *e);
+    e->mode = AC_IC;
+    e->requested = AC_IC;
+    e->sequence = SEQ_NONE;
+    install(e, t, 0);
+}
+
+void ac_load(ac_engine_t *e, const ac_table_t *t) { e->pending = t; }
+
+void ac_set_coefficients(ac_engine_t *e, const int32_t *c, int count)
+{
+    for (int i = 0; i < count && i < e->nterms; i++)
+        e->terms[i].coef = c[i];
+}
+
+void ac_set_mode(ac_engine_t *e, int mode)
+{
+    e->sequence = SEQ_NONE;
+    e->requested = (uint8_t)mode;
+}
+
+static void start_sequence(ac_engine_t *e, int s, int64_t ic, int64_t op)
+{
+    if (ic < 1 || op < 1)
+        return;
+    e->sequence = (uint8_t)s;
+    e->ic_frames = ic;
+    e->op_frames = op;
+    e->phase = AC_IC;
+    e->phase_left = ic;
+}
+
+void ac_start_repetitive(ac_engine_t *e, int64_t ic, int64_t op) { start_sequence(e, SEQ_REPETITIVE, ic, op); }
+void ac_start_single(ac_engine_t *e, int64_t ic, int64_t op) { start_sequence(e, SEQ_SINGLE, ic, op); }
+
+void ac_set_input(ac_engine_t *e, int slot, int32_t raw)
+{
+    e->values[slot] = (int32_t)clamp64(raw, -LIMIT, LIMIT);
+}
+
+static int next_mode(ac_engine_t *e)
+{
+    if (e->sequence == SEQ_NONE)
+        return e->requested;
+    if (e->phase_left == 0) {
+        if (e->phase == AC_IC) {
+            e->phase = AC_OP;
+            e->phase_left = e->op_frames;
+        } else if (e->sequence == SEQ_REPETITIVE) {
+            e->phase = AC_IC;
+            e->phase_left = e->ic_frames;
+        } else {
+            e->sequence = SEQ_NONE;
+            e->requested = AC_HOLD;
+            return AC_HOLD;
+        }
+    }
+    e->phase_left--;
+    return e->phase;
+}
+
+void ac_frame(ac_engine_t *e)
+{
+    if (e->pending) {
+        install(e, e->pending, 1);
+        e->pending = 0;
+    }
+    int m = next_mode(e);
+    if (m == AC_OP && e->mode != AC_OP && e->mode != AC_HOLD) {
+        /* a new run starts: overload lamps and peaks show this run only (slots past nslots stay 0) */
+        memset(e->overload, 0, e->nslots * sizeof e->overload[0]);
+        memset(e->peak, 0, e->nslots * sizeof e->peak[0]);
+        e->any_overload = 0;
+        e->run_frames = 0;
+    }
+    e->mode = (uint8_t)m;
+    if (m == AC_IC) {
+        pass_ic(e);
+    } else if (m == AC_HOLD) {
+        pass_algebraic(e);
+    } else {
+        pass_semi_implicit(e);
+        e->run_frames++;
+    }
+    e->frames++;
+}

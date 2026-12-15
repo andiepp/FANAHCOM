@@ -1,0 +1,132 @@
+# FANAHCOM on the Teensy 4.1: stage 1 results
+
+**Measured 2026-12-15 (design/mcu-port.md, stage 1). Results for the user's review; the decisions they
+suggest (section 6) are proposals.**
+
+Dr. Andreas Eppinger
+
+## 1. What was built
+
+| Part | Where | What it is |
+|---|---|---|
+| C engine | `mcu/engine/engine.c`, `engine.h` | `Engine.cs` (FANACOM's model) line by line, semi-implicit pass only, integer arithmetic; the integrator's 128-bit product by 32-bit pieces (`ac_mul_shr34`), no compiler extension |
+| Sine table | `mcu/engine/sine_table.h` | generated from `Engine.SineTable`, as `ac_sine_table.svh` |
+| Vectors | `mcu/tools/EngineVectors` | the 17 examples of the IDE and 3 random patches (the third is the whole machine), each table with a script after `tools/RtlVectors` (inputs, IC, OP, turned potentiometers, HOLD, REP, a single run, a reload) and the model's results after every frame; also writes the benchmark tables |
+| Engine test | `mcu/engine/test/run_tests.ps1` | builds the C engine on the PC (Vivado's MinGW gcc) and compares every frame |
+| HF32 simulator | `mcu/forth/hf32sim.c`, `hf32sim.h` | `forth/tools/hf32.py`'s `Machine` line by line, with its integer float unit; the hybrid link through two callbacks |
+| Simulator test | `mcu/forth/test/run_iss_check.py`, `hf32_run.c` | every single-core input of `forth/sim` through `hf32.py` and through the C simulator, output and final state compared byte for byte |
+| Benchmark | `mcu/bench/teensy41` | `build.ps1` (arduino-cli with PJRC's Teensy platform 1.62.0), `run.ps1` (reads the results), the sketch |
+
+## 2. Bit-exactness on the PC
+
+- **Engine:** all 20 tables, 47,000 frames: every frame's values, mode, frame and run counters, overload
+  flag; at 1,120 checkpoints the peaks, overload lamps and 4,424 integrator and generator states: **all
+  equal**. The 128-bit product: 2,000,000 random pairs against `__int128`, 0 wrong. A deliberately
+  corrupted state in a copy of a vector file is found.
+- **HF32 simulator:** all 12 single-core inputs (`board31`, `divide`, `float`, `leds`, `manual_checks`,
+  `manual_examples`, `patgen`, `periph`, `pwm`, `shield`, `smoke`, `xadc_stim`), 26 million instructions:
+  **all equal** to `hf32.py`, output and final status (instruction count, stack pointers, LEDs).
+
+## 3. Frame costs on the Teensy 4.1 (600 MHz, -O2)
+
+Cycles of the cycle counter around single frames: OP over 5,000 frames, IC over 10, HOLD over 200.
+The largest OP frame is the first of a run (it clears the lamps and peaks).
+
+| # | Table | Elements | Terms | OP min / avg / max | OP µs | IC max | HOLD avg |
+|---|---|---|---|---|---|---|---|
+| 1 | Harmonic oscillator | 3 | 4 | 314 / 314 / 838 | 0.52 | 320 | 129 |
+| 2 | Damped mass-spring system | 3 | 5 | 331 / 331 / 983 | 0.55 | 320 | 129 |
+| 3 | Pendulum (sin from a function generator) | 4 | 5 | 428 / 429 / 1,094 | 0.71 | 444 | 242 |
+| 4 | Van der Pol oscillator | 6 | 11 | 639 / 639 / 1,339 | 1.06 | 617 | 391 |
+| 5 | Duffing oscillator | 8 | 15 | 827 / 828 / 1,563 | 1.38 | 703 | 403 |
+| 6 | Lorenz attractor | 8 | 17 | 800 / 804 / 1,553 | 1.34 | 737 | 457 |
+| 7 | Rössler attractor | 6 | 14 | 668 / 668 / 1,426 | 1.11 | 572 | 319 |
+| 8 | Predator and prey | 5 | 10 | 504 / 504 / 1,167 | 0.84 | 531 | 295 |
+| 9 | Bouncing ball | 5 | 10 | 536 / 536 / 1,235 | 0.89 | 533 | 326 |
+| 10 | Heat conduction in a rod | 8 | 15 | 809 / 835 / 1,546 | 1.39 | 545 | 369 |
+| 11 | Low-pass filter (signal generator) | 3 | 3 | 336 / 336 / 1,030 | 0.56 | 346 | 199 |
+| 12 | Switch, lag and LED | 3 | 5 | 329 / 329 / 1,038 | 0.55 | 348 | 207 |
+| 13 | Parameter sweep | 4 | 6 | 444 / 444 / 1,143 | 0.74 | 350 | 215 |
+| 14 | Shooting method | 5 | 6 | 496 / 496 / 1,277 | 0.83 | 516 | 308 |
+| 15 | Controlled plant | 2 | 4 | 269 / 271 / 456 | 0.45 | 163 | 57 |
+| 16 | Line in through a 1 kHz filter | 4 | 6 | 388 / 391 / 1,104 | 0.65 | 424 | 273 |
+| 17 | MAX1000: tilt the board | 7 | 16 | 740 / 743 / 1,488 | 1.24 | 665 | 493 |
+| 18 | Random patch, gentle | 34 | 80 | 3,455 / 3,492 / 4,327 | 5.82 | 3,152 | 2,419 |
+| 19 | Random patch, overloads | 34 | 77 | 3,650 / 3,733 / 4,426 | 6.22 | 3,189 | 2,516 |
+| 20 | Random patch, whole machine | 74 | 267 | 8,527 / 8,590 / 9,066 | 14.32 | 8,477 | 6,310 |
+
+**Cost model** (least squares over the 20 averages, largest error 6.3 %), in clocks at 600 MHz:
+
+| Per frame | Per term | Summer | Integrator | Multiplier | Function | Comparator | Scale | Generator |
+|---|---|---|---|---|---|---|---|---|
+| 36 | 10 | 73 | 90 | 70 | 82 | 77 | 98 | 99 |
+
+Against the estimate of mcu-port.md 4.2: a term costs 10 clocks (estimated 3), an element 70 … 100
+(estimated 25). All examples compute a frame in 1.4 µs or less, so they fit a 2 µs frame (with little margin for the
+largest, section 5); the whole machine needs 14.3 µs, not 3 … 5 µs.
+
+Compiled with -O3 and link-time optimisation instead, the engine got 3 … 8 % slower (whole machine 9,164
+clocks) and the Forth simulator 27 % faster; that run stopped after its fifth combined test (not
+investigated). The benchmark stays at -O2.
+
+## 4. The HF32 simulator on the board
+
+`smoke.txt` (1,099,101 instructions) on the board: output checksum and instruction count equal to
+`hf32.py` (PASS) in every run, alone and in all 19 combined runs.
+
+| | Instructions per second |
+|---|---|
+| HF32 in the Arty's logic | about 50 M per core |
+| C simulator alone, -O2 | **5.3 M** (206 ms), about 113 clocks per instruction |
+| C simulator alone, -O3 + LTO | 6.8 M (162 ms) |
+| PC (for comparison) | about 60 M |
+
+The estimate of mcu-port.md 5.3 (15 … 30 M) was 3 … 6 times too high. Replacing a 64-bit `% 100` per
+instruction (the nominal millisecond) by a counter gained only 7 %; the cost lies in the simulator's
+general instruction path.
+
+## 5. Engine and Forth together
+
+The engine in an `IntervalTimer` interrupt of the highest priority, the simulator running `smoke.txt` in
+the loop. Each table at the shortest of 2, 5, 10 µs where its average frame is below 70 % of the period.
+
+| # | Period µs | Late frames | Frame gap (clocks) | Longest frame (of the period) | Forth ms | Forth's share |
+|---|---|---|---|---|---|---|
+| 1 | 2 | 0 | 1187 … 1214 | 543 (45 %) | 473 | 44 % |
+| 4 | 2 | 0 | 1183 … 1217 | 886 (74 %) | 1091 | 19 % |
+| 5 | 2 | 0 | 1130 … 1258 | 1,085 (90 %) | 2191 | 9 % |
+| 6 | 2 | 0 | 1154 … 1238 | 1,060 (88 %) | 2089 | 10 % |
+| 10 | 5 | 0 | 2986 … 3014 | 1,061 (35 %) | 347 | 59 % |
+| 13 | 2 | 0 | 1187 … 1214 | 675 (56 %) | 585 | 35 % |
+| 14 | 2 | 0 | 1187 … 1214 | 756 (63 %) | 757 | 27 % |
+| 15 | 2 | 0 | 1186 … 1214 | 491 (41 %) | 404 | 51 % |
+| 17 | 2 | 0 | 1186 … 1214 | 1,024 (85 %) | 1566 | 13 % |
+| 18 | 10 | 0 | 5999 … 6001 | 3,898 (65 %) | 639 | 32 % |
+
+(All 19 runs in `mcu/build/bench-teensy41.txt`; the whole machine had no period of 10 µs or less.)
+
+- **No late frame** in about 7.7 million frames; the frame-to-frame spread is ±14 clocks (±23 ns) for
+  most tables, ±64 clocks (±0.1 µs) when the engine uses 90 % of the period.
+- **Each interrupt costs about 350 … 600 clocks** beyond the engine's own frame (case 1: 314 clocks of
+  engine work leave Forth 44 %, not 74 %; case 18 about 590): `IntervalTimer`'s shared handler, entry and
+  exit, and, with generators and functions, their tables read from flash through the cache.
+- Forth's share at 2 µs is 9 … 51 %, that is 0.5 … 2.7 M instructions per second. The examples' Forth
+  programs (a PI step every 10 ms) need far less.
+
+## 6. What it means for the design
+
+| Decision | Proposal after the measurements |
+|---|---|
+| M2 Engine | **confirmed:** the C translation is bit-exact on the PC and runs on the board. New: the MAX1000's table words cannot hold the full machine (7-bit slots, 8-bit term index, 3-bit units): stage 2 needs its own word layout, `SoftwareImage` |
+| M5 Real time | **confirmed:** a timer interrupt keeps the frames exact to ±0.1 µs. Stage 2 uses its own PIT or GPT vector instead of `IntervalTimer`, and copies the sine and function tables into the tightly coupled RAM |
+| 4.4 Profile | the full machine stays; frames **2, 5, 10, 20 µs** (not 1 µs); the IDE chooses with the cost model of section 3 plus the interrupt's 350 … 600 clocks and a margin. The whole machine runs at 20 µs (generators up to 5 kHz). Of the IDE's 17 examples, 11 take at most 600 clocks and fit 2 µs with room (generators up to 50 kHz); Van der Pol, Rössler, Duffing, Lorenz and the tilt example (640 … 830 clocks) ran at 2 µs without a late frame but used 74 … 90 % of the period, the heat rod (835) was tested at 5 µs: whether these get 2 or 5 µs (20 kHz) depends on the margin the IDE keeps, or on a faster engine |
+| 5.3 Forth speed | 5 M instructions per second alone, about a tenth of the Arty's core; enough for the examples. A faster simulator (fewer clocks per instruction) is a stage 4 task, not a blocker |
+
+Possible gains not tried in stage 1: the element overhead (70 … 100 clocks) with per-kind loops and
+32-bit limits, which the vectors would recheck at once on the PC; the simulator's instruction path.
+
+## 7. The board
+
+The Teensy 4.1 ran MicroPython 1.22.2 (empty `/flash`) when it arrived; it now holds the benchmark
+(`mcu/build/teensy41/bench.ino.hex`). MicroPython leaves the board in the NXP ROM loader with
+`machine.bootloader()`; PJRC's loader needs one press of the program button from there.

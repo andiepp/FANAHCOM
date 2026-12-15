@@ -30,3 +30,8 @@ release/
 datasheets/
 docs/_manual.html
 forth/app/*.exe
+
+# MCU port (mcu/): sources build.ps1 copies or generates into the benchmark sketch
+mcu/bench/bench_tables.h
+mcu/bench/teensy41/bench/src/*
+!mcu/bench/teensy41/bench/src/hf32_config.h
