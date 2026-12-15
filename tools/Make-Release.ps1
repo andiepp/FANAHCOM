@@ -67,7 +67,7 @@ https://github.com/andiepp/FANAHCOM - Dr. Andreas Eppinger - MIT licence
 }
 
 New-BoardArchive $boot 'board' "FANAHCOM-Board-$version.zip" @"
-FANAHCOM $version for the Digilent Arty Z7-20: firmware 2.1
+FANAHCOM $version for the Digilent Arty Z7-20: firmware 2.2
 
 BOOT.bin holds the FPGA design (the analog machine, two HF32 Forth cores, the hybrid link)
 and the ARM program. Line in and line out need a Digilent Pmod I2S2 on header JA (jumper JP1 in
@@ -82,7 +82,7 @@ The saved Forth sources and the startup patch in the flash are kept.
 "@
 
 New-BoardArchive $bootPynq 'board-pynq-z2' "FANAHCOM-Board-PYNQ-Z2-$version.zip" @"
-FANAHCOM $version for the TUL PYNQ-Z2: firmware 2.1
+FANAHCOM $version for the TUL PYNQ-Z2: firmware 2.2
 
 BOOT.bin holds the FPGA design (the analog machine, two HF32 Forth cores, the hybrid link)
 and the ARM program, built for the PYNQ-Z2. Line in and line out need a Digilent Pmod I2S2 on

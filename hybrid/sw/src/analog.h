@@ -3,7 +3,19 @@
 #define ANALOG_H
 #include <stdint.h>
 
-#define ANALOG_FIRMWARE  0x00020001u     /* 2.1: FANAHCOM with the Pmod I2S2 words; 2.0: release 1.0 */
+#define ANALOG_FIRMWARE  0x00020002u     /* 2.2: the board's ID; 2.1: the Pmod I2S2 words; 2.0: release 1.0 */
+
+/* The board the program is built for (design/pynq-z2.md): build_sw.tcl defines FANAHCOM_BOARD 1 for
+ * the TUL PYNQ-Z2; without it the program is the Arty Z7-20's. The hello's last byte and the version
+ * answer's "board" line tell the IDE and the Forth window. */
+#ifndef FANAHCOM_BOARD
+#define FANAHCOM_BOARD   0
+#endif
+#if FANAHCOM_BOARD == 1
+#define BOARD_NAME       "pynq-z2"
+#else
+#define BOARD_NAME       "arty-z7-20"
+#endif
 
 /* the port's output for an answer: the whole message, never split by Forth's bytes (main.c) */
 void port_message(const uint8_t *m, uint32_t n);

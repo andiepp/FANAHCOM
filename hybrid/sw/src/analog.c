@@ -8,7 +8,8 @@
  * payload. An answer has the command with bit 7 set, and its payload starts with a status byte.
  *
  *   0x01 hello          -> "FANA", wrapper version, engine clock Hz, firmware version (4 bytes each),
- *                          capture samples (2), largest payload (2)
+ *                          capture samples (2), largest payload (2), profile (1: 0, the full machine),
+ *                          board (1: FANAHCOM_BOARD, 0 Arty Z7-20, 1 PYNQ-Z2; since firmware 2.2)
  *   0x02 write          n x (engine address 2, data 8)
  *   0x03 read           n x (engine address 2)            -> n x data 8
  *   0x04 read block     address 2, count 2                -> count x low word 4 (address, address + 1, ...)
@@ -295,8 +296,10 @@ void analog_message(uint8_t cmd, const uint8_t *p, uint32_t n)
         put32(o + 12, ANALOG_FIRMWARE);
         put16(o + 16, CAPTURE_SAMPLES);
         put16(o + 18, MAX_PAYLOAD);
+        o[20] = 0;
+        o[21] = FANAHCOM_BOARD;
         tx[4] = OK;
-        send(cmd, 21);
+        send(cmd, 23);
         return;
     case 0x02:
         if (n % 10) { answer(cmd, BAD_LENGTH); return; }

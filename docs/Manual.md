@@ -7,7 +7,7 @@ and read its results, the way the hybrid installations of the 1960s paired an an
 with a digital one. This manual covers all of it: the IDE and the analog machine, the Forth
 cores and their window, Python scripts, and how the parts work together.
 
-As of 2026-12-15, for FANAHCOM 1.1 with firmware 2.1.
+As of 2026-12-15, for FANAHCOM 1.1 with firmware 2.2.
 
 ![The patch editor with the harmonic oscillator](images/editor.png)
 
@@ -128,7 +128,10 @@ option `pynq-z2` (chapter 27); everything else in this manual applies, with thes
 | Pins 26 … 41 | no inner shield row: pins 28 … 41 are on the Raspberry Pi header (pins 8, 11, 13, 15, 19, 21, 23, 16, 10, 18, 33, 35, 37, 40); pins 26 and 27 do not exist |
 | Pmod JA | its eight pins are shared with the Raspberry Pi header, which has 2.2 kΩ pull-ups on JA3, JA4, JA9 and JA10: leave the Raspberry Pi header free while something sits on JA. The Pmod I2S2 works there as on the Arty |
 
-The PYNQ-Z2's flash is new to FANAHCOM: it starts with no saved Forth sources and no startup patch.
+The firmware tells the IDE which board it runs on (firmware 2.2 and later): the IDE's machine
+display reads **BOARD PYNQ-Z2 · COMx**, and the Forth window's board view draws the PYNQ-Z2, with
+pins 28 … 41 marked as Raspberry Pi header pins. The PYNQ-Z2's flash is new to FANAHCOM: it
+starts with no saved Forth sources and no startup patch.
 
 ### Installing the IDE
 
@@ -210,7 +213,7 @@ Still connected, choose **Machine → Forth window**. The window shows core 0's 
 kernel's banner is there, or appears after **Restart**:
 
 ```
-[fanahcom] 2.1, core 0, kernel 9217 words loaded and verified
+[fanahcom] 2.2, core 0, kernel 9217 words loaded and verified
 
 HF32 Forth on Arty Z7-20
 2 3 + . 5  ok
@@ -3372,7 +3375,7 @@ In the **Forth cores**:
 | | Version |
 |---|---|
 | FANAHCOM | 1.1 (1.0: without line in and line out) |
-| Firmware (ARM program) | 2.1, continuing FANACOM's numbering; the hello says wrapper 3.4, firmware 2.1 (2.0: without line in and line out) |
+| Firmware (ARM program) | 2.2, continuing FANACOM's numbering; the hello says wrapper 3.4, firmware 2.2 and the board (2.1: without the board, read as an Arty Z7-20; 2.0: without line in and line out) |
 | IDE | 1.1 |
 | Python package `fanahcom` | 1.1.0 |
 | Analog machine | FANACOM 1.3.1 (Arty Z7-20), with the hybrid link; the MAX1000's accelerometer from FANACOM 1.4 |

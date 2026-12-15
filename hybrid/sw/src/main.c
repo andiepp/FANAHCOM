@@ -44,7 +44,7 @@
 #include "analog.h"
 
 #define FIRMWARE_NAME       "fanahcom"
-#define FIRMWARE_VERSION    "2.1"           /* analog.h: ANALOG_FIRMWARE */
+#define FIRMWARE_VERSION    "2.2"           /* analog.h: ANALOG_FIRMWARE */
 #define PROTOCOL_VERSION    3               /* 3: two cores; 2: 32-bit cells and the float stack */
 #define MAX_CORES           2
 
@@ -526,9 +526,9 @@ static void refuse(const char *name, const char *reason)
 static void request_version(void)
 {
     int n = snprintf((char *)reply, sizeof reply,
-                     "firmware %s %s\nprotocol %d\nkernel %d %04X\ncell 32\nfloat 32\ncores %d\n",
+                     "firmware %s %s\nprotocol %d\nkernel %d %04X\ncell 32\nfloat 32\ncores %d\nboard %s\n",
                      FIRMWARE_NAME, FIRMWARE_VERSION, PROTOCOL_VERSION, FORTH_IMAGE_WORDS,
-                     image_checksum, ncores);
+                     image_checksum, ncores, BOARD_NAME);
     answer("version", reply, n);
 }
 

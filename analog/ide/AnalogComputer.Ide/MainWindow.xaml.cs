@@ -653,9 +653,10 @@ public partial class MainWindow : Window
             ? $"{SimName} · {RateText(table)} · real time"
             : string.Create(CultureInfo.InvariantCulture, $"{SimName} · {s.Speed:0.00}× real time");
         MachineText.ToolTip = board is not null
-            ? $"The FPGA engine on the board, firmware {board.Info?.FirmwareText}, engine clock {board.Info?.ClockHz / 1e6:0} MHz" +
+            ? $"The FPGA engine on the {board.Info?.BoardName ?? "board"}, firmware {board.Info?.FirmwareText}, engine clock {board.Info?.ClockHz / 1e6:0} MHz" +
               (board.OutsideWorld
-                  ? "\nAnalog inputs A0..A8 from the board's analog pins (A0..A5: 1.65 V = 0, 0..3.3 V = -1..+1)," +
+                  ? "\nAnalog inputs A0..A8 from the board's analog pins (A0..A5: 1.65 V = 0, 0..3.3 V = -1..+1" +
+                    (board.Info?.IsPynqZ2 == true ? "; A6..A8 on the Raspberry Pi header, 0..1 V" : "") + ")," +
                     "\nscope channels A..D as voltages on IO0..IO3 (1.65 V = 0, 1.32 V per unit), comparators C1..C4 on IO4..IO7"
                   : "") +
               (board.BoardSupport ? "\nthe board's switches SW0, SW1, buttons BTN0..BTN3 and RGB LEDs LD4, LD5" : "") +

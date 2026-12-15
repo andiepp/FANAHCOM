@@ -134,5 +134,24 @@ Notes from the tests:
 - The first loopback cable lost the left channel entirely; a new one fixed it. With a strange
   result on line in, try another cable first.
 
-Not tried yet: the IDE itself on the PYNQ-Z2, the RPi header pins 28..41, the shield's analog
-inputs A0..A5.
+The IDE on the PYNQ-Z2 (installed 1.1.0, booted from the flash): the Python package's board
+tests through the IDE's windowless host pass (9 of 9, the board bit-exact with the SIM); in the
+window, *Board on COM17* connects (BOARD · COM17 · 1 MHz), the Lorenz example runs in REP and
+draws the attractor, the line filter runs; the hosted Forth window reaches both cores
+(fanahcom 2.1, `.names` lists the patch's names). Its board view is still the Arty's drawing
+and title ("ARTY Z7-20"); pins 26 and 27 show as inputs at 0, as masked; 28..41 read 1 (pull-ups).
+Firmware 2.1 did not tell the IDE which board it runs on.
+
+**Board ID (firmware 2.2, 2026-12-15):** `build_sw.tcl` defines `FANAHCOM_BOARD` (0 Arty, 1
+PYNQ-Z2; analog.h `BOARD_NAME`). The hello answer gains two bytes, profile 0 and the board; the
+Forth `version` answer gains a line `board pynq-z2` / `board arty-z7-20`. Older firmware has
+neither and is read as an Arty; older IDEs skip both. The IDE's machine display reads
+"BOARD PYNQ-Z2 · COMx" (the Arty keeps "BOARD · COMx"), its tooltip names the board; the Forth
+window's board view is titled "PYNQ-Z2 · HF32 FORTH", leaves out pins 26/27, marks 28..41 "RPi"
+and labels the analog pairs by their RPi pins. Verified on the PYNQ-Z2 (JTAG load with
+`run_jtag.tcl`, HybridCheck PASS, both labels seen in the IDE) and flashed: BOOT.bin SHA-256
+754E585D...0237. The Arty's boot image is still 2.1 until it is rebuilt and tested on the Arty.
+The Forth kernel's banner still says "HF32 Forth on Arty Z7-20" on both boards.
+
+Not tried yet: the RPi header pins 28..41 with something wired, the shield's analog inputs
+A0..A5 with a voltage (unconnected, A0 read 1.23 V and A1..A5 0.01 V).

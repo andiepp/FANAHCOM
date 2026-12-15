@@ -4,10 +4,15 @@ namespace ZynqForth.Board;
 
 /// <summary>
 /// The <c>version</c> answer. <see cref="Cores"/> is 1 for the single-core firmware (no
-/// <c>cores</c> line, protocol 2) and 2 for the dual-core firmware (protocol 3).
+/// <c>cores</c> line, protocol 2) and 2 for the dual-core firmware (protocol 3). <see cref="Board"/>
+/// comes from the <c>board</c> line (FANAHCOM 2.2 and later); without one the board is the Arty Z7-20.
 /// </summary>
-public sealed record BoardVersion(string Product, string Firmware, int Protocol, int KernelWords, ushort KernelChecksum, int Cores = 1)
+public sealed record BoardVersion(string Product, string Firmware, int Protocol, int KernelWords, ushort KernelChecksum, int Cores = 1,
+                                  string Board = BoardVersion.ArtyZ7)
 {
+    public const string ArtyZ7 = "arty-z7-20";
+    public const string PynqZ2 = "pynq-z2";
+
     /// <summary>The protocol that addresses cores and multiplexes their terminals.</summary>
     public const int DualCoreProtocol = 3;
 
@@ -26,7 +31,8 @@ public sealed record BoardVersion(string Product, string Firmware, int Protocol,
             protocol,
             int.TryParse(kernel[0], out int words) ? words : 0,
             kernel.Length > 1 && ushort.TryParse(kernel[1], NumberStyles.HexNumber, null, out ushort sum) ? sum : (ushort)0,
-            protocol >= DualCoreProtocol ? cores : 1);
+            protocol >= DualCoreProtocol ? cores : 1,
+            lines.TryGetValue("board", out string[]? b) && b.Length > 0 ? b[0] : ArtyZ7);
     }
 
     internal static Dictionary<string, string[]> Lines(string text)

@@ -8,8 +8,8 @@ set here  [file dirname [file normalize [info script]]]
 set root  [file dirname [file dirname $here]]
 set board [expr {$argc > 0 ? [lindex $argv 0] : "arty-z7-20"}]
 switch -- $board {
-    arty-z7-20 { set build [file join $root hybrid build] }
-    pynq-z2    { set build [file join $root hybrid build pynq-z2] }
+    arty-z7-20 { set build [file join $root hybrid build];         set board_id 0 }
+    pynq-z2    { set build [file join $root hybrid build pynq-z2]; set board_id 1 }
     default    { error "unknown board $board: arty-z7-20 or pynq-z2" }
 }
 set xsa   [file join $build hw fanahcom.xsa]
@@ -34,6 +34,8 @@ app create -name fanahcom_app -platform fanahcom_pf -domain standalone_domain \
 importsources -name fanahcom_app -path [file join $here src]
 app config -name fanahcom_app -set build-config release
 app config -name fanahcom_app -add include-path $build
+# the board's ID in the hello and the version answer (analog.h)
+app config -name fanahcom_app -add define-compiler-symbols FANAHCOM_BOARD=$board_id
 app build -name fanahcom_app
 
 set elf [file join $ws fanahcom_app Release fanahcom_app.elf]

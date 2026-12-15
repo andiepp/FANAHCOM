@@ -46,6 +46,7 @@ public sealed class MainViewModel : ObservableObject
     private string statusText = "Choose the board's port (or SIM, the simulated board) and connect.";
     private bool statusIsError;
     private BoardState? board;
+    private string boardModel = BoardVersion.ArtyZ7;
     private double progress;
 
     /// <summary>
@@ -343,6 +344,14 @@ public sealed class MainViewModel : ObservableObject
         private set => Set(ref board, value);
     }
 
+    /// <summary>The board the firmware runs on (its version answer): <see cref="BoardVersion.ArtyZ7"/> or
+    /// <see cref="BoardVersion.PynqZ2"/>; the board view draws it.</summary>
+    public string BoardModel
+    {
+        get => boardModel;
+        private set => Set(ref boardModel, value);
+    }
+
     /// <summary>0..1 while a source is sent, else 0.</summary>
     public double Progress
     {
@@ -406,6 +415,7 @@ public sealed class MainViewModel : ObservableObject
         try
         {
             BoardVersion version = await client.VersionAsync();
+            BoardModel = version.Board;
             if (!IsHosted)
             {
                 preferences["port"] = port;
@@ -425,7 +435,8 @@ public sealed class MainViewModel : ObservableObject
             }
 
             ConnectionText = $"{port} · {version.Product} {version.Firmware} · " + (client.Cores >= 2 ? $"{client.Cores} cores" : "1 core");
-            ConnectionDetails = $"Firmware {version.Product} {version.Firmware}, protocol {version.Protocol}, " +
+            ConnectionDetails = $"Firmware {version.Product} {version.Firmware}" +
+                                (version.Board == BoardVersion.PynqZ2 ? " on the PYNQ-Z2" : "") + $", protocol {version.Protocol}, " +
                                 $"kernel image {version.KernelWords} cells (checksum {version.KernelChecksum:X4}), " +
                                 (client.Cores >= 2 ? $"{client.Cores} Forth cores" : "one Forth core (single-core firmware)");
             SetStatus("Connected. Type Forth below, or run the editor's text with F5. Core 0 / Core 1 switch the view.", false);

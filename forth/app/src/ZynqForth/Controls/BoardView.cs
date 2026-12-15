@@ -7,7 +7,7 @@ using ZynqForth.Themes;
 namespace ZynqForth.Controls;
 
 /// <summary>
-/// The Arty Z7-20 as Forth sees it: LD0..LD3, the RGB LEDs, BTN0..BTN3, SW0/SW1, the shield
+/// The Arty Z7-20 (or the TUL PYNQ-Z2, <see cref="Model"/>) as Forth sees it: LD0..LD3, the RGB LEDs, BTN0..BTN3, SW0/SW1, the shield
 /// pins (level, direction, PWM), the analog readings and the pattern generator's Pmod pins. Drawn at a fixed size; put it in
 /// a Viewbox to scale it. Colours come from the skin (Zf.Board*, Zf.Led*, Zf.Pin*).
 /// </summary>
@@ -17,9 +17,23 @@ public sealed class BoardView : FrameworkElement
         nameof(State), typeof(BoardState), typeof(BoardView),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    /// <summary>The board: <see cref="BoardVersion.ArtyZ7"/> or <see cref="BoardVersion.PynqZ2"/>, which has no pins
+    /// 26 and 27, pins 28..41 and the analog pairs on its Raspberry Pi header.</summary>
+    public static readonly DependencyProperty ModelProperty = DependencyProperty.Register(
+        nameof(Model), typeof(string), typeof(BoardView),
+        new FrameworkPropertyMetadata(BoardVersion.ArtyZ7, FrameworkPropertyMetadataOptions.AffectsRender));
+
     private const double Width0 = 960;
     private const double Height0 = 210;
     private const double Pitch = 23;
+
+    public string Model
+    {
+        get => (string)GetValue(ModelProperty);
+        set => SetValue(ModelProperty, value);
+    }
+
+    private bool IsPynqZ2 => Model == BoardVersion.PynqZ2;
 
     public BoardView()
     {
@@ -44,7 +58,7 @@ public sealed class BoardView : FrameworkElement
         BoardState? s = State;
 
         dc.DrawRoundedRectangle(pcb, outline, new Rect(0.5, 0.5, Width0 - 1, Height0 - 1), 10, 10);
-        Label(dc, "ARTY Z7-20 · HF32 FORTH", 16, 12, text, 13, bold: true);
+        Label(dc, IsPynqZ2 ? "PYNQ-Z2 · HF32 FORTH" : "ARTY Z7-20 · HF32 FORTH", 16, 12, text, 13, bold: true);
         if (s is null)
         {
             Label(dc, "not connected", Width0 - 16, 12, Skins.Brush(this, "Zf.DimText", Brushes.Gray), 12, align: TextAlignment.Right);
@@ -195,10 +209,15 @@ public sealed class BoardView : FrameworkElement
         // upper row IO0..IO13 then A0..A5, lower row IO26..IO41 (as the shield headers), then
         // SCL, SDA and the SPI header's pins
         int[] upper = [.. Enumerable.Range(0, 20)];
-        int[] lower = [.. Enumerable.Range(26, 16)];
+        // (the PYNQ-Z2: 28..41 on the Raspberry Pi header, in the places they have on the Arty)
+        int[] lower = IsPynqZ2 ? [.. Enumerable.Range(28, 14)] : [.. Enumerable.Range(26, 16)];
         int[] extra = [.. Enumerable.Range(42, 6)];
         DrawPinRow(dc, s, upper, left, 70, text, outline, high, low, driven, drivenLow, pwm);
-        DrawPinRow(dc, s, lower, left, 128, text, outline, high, low, driven, drivenLow, pwm);
+        DrawPinRow(dc, s, lower, IsPynqZ2 ? left + 2 * Pitch : left, 128, text, outline, high, low, driven, drivenLow, pwm);
+        if (IsPynqZ2)
+        {
+            Label(dc, "RPi", left + Pitch, 132, text, 10, align: TextAlignment.Center);
+        }
         DrawPinRow(dc, s, extra, left + 16 * Pitch + 4, 128, text, outline, high, low, driven, drivenLow, pwm,
                    pitch: 22, labelSize: 8, functionBelow: true);
 
@@ -214,8 +233,11 @@ public sealed class BoardView : FrameworkElement
             Label(dc, s.Analog(a).ToString("0.00", CultureInfo.InvariantCulture), cx, 104, text, 9, align: TextAlignment.Center);
         }
 
-        string pairs = string.Create(CultureInfo.InvariantCulture,
-            $"A6/A7 {s.Analog(6):0.000} V   A8/A9 {s.Analog(7):0.000} V   A10/A11 {s.Analog(8):0.000} V");
+        string pairs = IsPynqZ2
+            ? string.Create(CultureInfo.InvariantCulture,
+                $"RPi 24/22 {s.Analog(6):0.000} V   RPi 12/32 {s.Analog(7):0.000} V   RPi 36/38 {s.Analog(8):0.000} V")
+            : string.Create(CultureInfo.InvariantCulture,
+                $"A6/A7 {s.Analog(6):0.000} V   A8/A9 {s.Analog(7):0.000} V   A10/A11 {s.Analog(8):0.000} V");
         Label(dc, pairs, left, 182, text, 11);
 
         var channels = new List<string>();

@@ -28,6 +28,17 @@ public class DualCoreTests
     }
 
     [Fact]
+    public void VersionNamesTheBoard()
+    {
+        // FANAHCOM 2.2 says which board it runs on; without the line it is the Arty Z7-20
+        Assert.Equal(BoardVersion.PynqZ2, BoardVersion.Parse(
+            "firmware fanahcom 2.2\nprotocol 3\nkernel 9217 1234\ncores 2\nboard pynq-z2\n").Board);
+        Assert.Equal(BoardVersion.ArtyZ7, BoardVersion.Parse(
+            "firmware fanahcom 2.2\nprotocol 3\nkernel 9217 1234\ncores 2\nboard arty-z7-20\n").Board);
+        Assert.Equal(BoardVersion.ArtyZ7, BoardVersion.Parse(DualVersion).Board);
+    }
+
+    [Fact]
     public void StatusReadsCoreAndMailbox()
     {
         BoardStatus status = BoardStatus.Parse("state running\ninput 0\ncore 1\nmailbox 3\n");

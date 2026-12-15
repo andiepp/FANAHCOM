@@ -173,5 +173,15 @@ public class BoardSupportTests
     {
         Assert.Same(BoardProfile.Max1000, new BoardInfo(BoardInfo.ExpectedId, 0x00010000, 100_000_000, 0x00010000, 1024, 2048, 1).Profile);
         Assert.Same(BoardProfile.ArtyZ7, new BoardInfo(BoardInfo.ExpectedId, 0x00030001, 200_000_000, 0x00010001, 4096, 60000).Profile);
+
+        // FANAHCOM 2.2: the 22nd byte, 1 = the PYNQ-Z2, the full machine as on the Arty
+        var pynq = new BoardInfo(BoardInfo.ExpectedId, 0x00030004, 200_000_000, 0x00020002, 4096, 60000, 0, 1);
+        Assert.Same(BoardProfile.ArtyZ7, pynq.Profile);
+        Assert.True(pynq.IsPynqZ2);
+        Assert.Equal("PYNQ-Z2", pynq.BoardName);
+        var arty = new BoardInfo(BoardInfo.ExpectedId, 0x00030004, 200_000_000, 0x00020001, 4096, 60000);
+        Assert.False(arty.IsPynqZ2);
+        Assert.Equal("Arty Z7-20", arty.BoardName);
+        Assert.Equal("MAX1000", new BoardInfo(BoardInfo.ExpectedId, 0x00010000, 100_000_000, 0x00010000, 1024, 2048, 1).BoardName);
     }
 }
