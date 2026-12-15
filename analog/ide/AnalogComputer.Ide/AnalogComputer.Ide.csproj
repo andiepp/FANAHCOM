@@ -23,8 +23,8 @@
 
   <ItemGroup>
     <Resource Include="app.ico" />
-    <!-- the manual (F1), built by tools/Build-Manual.py -->
-    <None Include="..\..\docs\Manual.pdf" Link="Manual.pdf" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\docs\Manual.pdf')" />
+    <!-- the manual (F1, also the Forth window's): FANAHCOM's user manual, built by tools/Build-Manual.py -->
+    <None Include="..\..\..\docs\Manual.pdf" Link="FANAHCOM-Manual.pdf" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\..\docs\Manual.pdf')" />
     <!-- FANAHCOM (design 5): the Python package beside the IDE, for the Python window's scripts -->
     <None Include="..\..\..\python\fanahcom\*.py" Link="python\fanahcom\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"
           CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />

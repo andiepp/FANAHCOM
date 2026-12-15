@@ -38,7 +38,7 @@ The [releases page](https://github.com/andiepp/FANAHCOM/releases) has:
 - **FANAHCOM-Board-1.0.zip**: the boot image for the Arty Z7-20's flash and the script that
   writes it (AMD Vitis 2023.2 needed for that, free of charge);
 - **FANAHCOM-IDE-1.0-win-x64.zip**: the IDE for Windows 10/11 (64 bit, no installation, its
-  own .NET runtime), with the Python package, the examples and the manuals;
+  own .NET runtime), with the Python package, the examples and the manual;
 - **FANAHCOM-Manual-1.0.pdf**: the user manual.
 
 Line in and line out (firmware 2.1) came after release 1.0: until the next release, build them
@@ -47,8 +47,8 @@ from the sources.
 ## Examples
 
 `examples/` has three problems, each as a patch with a Forth program and a Python script that
-do the same (manual, section 7), and `line-filter.acpatch`, line in through a 1 kHz filter
-to line out:
+do the same (manual, chapter 21), and `line-filter.acpatch`, line in through a 1 kHz filter
+to line out (manual, section 10.5):
 
 | Example | Forth | Python | Result on the board |
 |---|---|---|---|
@@ -79,9 +79,10 @@ From the repository's folder, with the tools on the PATH (or their folders given
    `xsct hybrid/sw/build_sw.tcl`, then the boot image: `.\hybrid\sw\build_boot.ps1`.
 4. **Into the board's flash** (jumper JP4 on JTAG): `.\hybrid\sw\program_flash.ps1`, then JP4 on
    QSPI and switch the board off and on.
-5. **The manuals**: `python tools/Build-Manual.py` (this one), `python analog/tools/Build-Manual.py`
-   (the IDE's), `python forth/tools/manual_pdf.py` (the Forth manual); they need the Python
-   package `markdown` and Microsoft Edge.
+5. **The manuals**: `python tools/Build-Manual.py` (the user manual, docs/Manual.pdf; needs the
+   Python package `reportlab`), `python analog/tools/Build-Manual.py` (the IDE's own) and
+   `python forth/tools/manual_pdf.py` (the Forth window's); these two need the Python package
+   `markdown` and Microsoft Edge.
 6. **The release archives**: `.\tools\Make-Release.ps1`.
 
 ## Tests

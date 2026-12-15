@@ -1,13 +1,12 @@
 # FANAHCOM: makes the release archives in release/:
 #   FANAHCOM-IDE-<version>-win-x64.zip  FANAHCOM.exe (self-contained, no .NET installation needed),
-#                                       Manual.pdf (the IDE's manual, F1), FANAHCOM-Manual.pdf,
+#                                       FANAHCOM-Manual.pdf (the user manual, F1),
 #                                       python\fanahcom (the package), examples\, README.txt
 #   FANAHCOM-Board-<version>.zip        BOOT.bin for the Arty Z7-20's QSPI flash, fsbl.elf,
 #                                       program_flash.ps1, README.txt
 #   FANAHCOM-Manual-<version>.pdf
 # Usage (from the FANAHCOM folder): .\tools\Make-Release.ps1
-# Needs the boot image (hybrid/sw/build_boot.ps1) and the manuals (tools/Build-Manual.py,
-# analog/tools/Build-Manual.py).
+# Needs the boot image (hybrid/sw/build_boot.ps1) and the manual (tools/Build-Manual.py).
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $proj = Join-Path $root 'analog\ide\AnalogComputer.Ide\AnalogComputer.Ide.csproj'
@@ -15,9 +14,8 @@ $full = ([xml](Get-Content $proj)).Project.PropertyGroup.Version | Where-Object 
 $version = $full -replace '\.0$', ''                    # 1.0.0 -> 1.0
 $out = Join-Path $root 'release'
 $manual = Join-Path $root 'docs\Manual.pdf'
-$ideManual = Join-Path $root 'analog\docs\Manual.pdf'
 $boot = Join-Path $root 'hybrid\build\boot'
-foreach ($f in $manual, $ideManual, (Join-Path $boot 'BOOT.bin'), (Join-Path $boot 'fsbl.elf')) {
+foreach ($f in $manual, (Join-Path $boot 'BOOT.bin'), (Join-Path $boot 'fsbl.elf')) {
     if (-not (Test-Path $f)) { throw "missing $f" }
 }
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
@@ -29,16 +27,15 @@ dotnet publish $proj -c Release -r win-x64 --self-contained true -p:PublishSingl
     -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o $ide | Out-Host
 if ($LASTEXITCODE) { throw 'publish failed' }
 if (-not (Test-Path (Join-Path $ide 'python\fanahcom\__init__.py'))) { throw 'the Python package is not beside the exe' }
-Copy-Item $ideManual (Join-Path $ide 'Manual.pdf')
-Copy-Item $manual (Join-Path $ide 'FANAHCOM-Manual.pdf')
+if (-not (Test-Path (Join-Path $ide 'FANAHCOM-Manual.pdf'))) { Copy-Item $manual (Join-Path $ide 'FANAHCOM-Manual.pdf') }   # the build copies it
 $ex = New-Item -ItemType Directory (Join-Path $ide 'examples')
 Get-ChildItem (Join-Path $root 'examples') -File | Where-Object { $_.Extension -in '.acpatch', '.fs', '.py' } |
     Copy-Item -Destination $ex
 @"
 FANAHCOM $version, the FPGA hybrid computer: the IDE for Windows 10/11 (64 bit)
 
-Start FANAHCOM.exe; it needs no installation. F1 opens the IDE's manual (Manual.pdf),
-FANAHCOM-Manual.pdf is FANAHCOM's own manual. The board needs FANAHCOM in its flash
+Start FANAHCOM.exe; it needs no installation. F1 opens the manual (FANAHCOM-Manual.pdf),
+in the IDE and in its Forth window. The board needs FANAHCOM in its flash
 (FANAHCOM-Board-$version.zip).
 
 python\fanahcom  the Python package; the IDE's Python window uses it from here. For scripts

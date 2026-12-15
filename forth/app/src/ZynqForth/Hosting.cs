@@ -14,6 +14,9 @@ namespace ZynqForth;
 /// </summary>
 public static class Hosting
 {
+    /// <summary>The host's manual: the hosted window's Manual button and F1 open it instead of the built-in one.</summary>
+    public static string? ManualPath { get; set; }
+
     /// <summary>The window's preferences, in the host's folder (AppFolder.Path, which the host sets).</summary>
     public static string PreferencesPath => Path.Combine(AppFolder.Path, "forth-preferences.txt");
 

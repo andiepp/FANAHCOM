@@ -24,8 +24,9 @@ clockInfo.txt
 analog/fpga/sim/vectors/
 analog/fpga/sim/vectors_serial/
 
-# release archives (tools/Make-Release.ps1), local files
+# release archives (tools/Make-Release.ps1), the installed IDE (app/), local files
 release/
+/app/
 datasheets/
 docs/_manual.html
 forth/app/*.exe

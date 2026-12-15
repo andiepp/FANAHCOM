@@ -730,6 +730,7 @@ public partial class MainWindow : Window
         if (board is not { ForthPort: not null } b)
             return;
         string label = $"FANAHCOM on {b.Port}";
+        ZynqForth.Hosting.ManualPath = FindManual();      // its Manual button and F1 open FANAHCOM's manual
         forthWindow = ZynqForth.Hosting.Open(() => new ForthTransport(() => board?.ForthPort, label), label);
     }
 
@@ -1110,14 +1111,17 @@ public partial class MainWindow : Window
         MessageBox.Show(this, text, $"{el.Name}  {el.Type.Title}", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
-    /// <summary>The manual (F1): Manual.pdf beside the program, else the repository's docs folder (a build from source).</summary>
+    /// <summary>
+    /// The manual (F1, and the Forth window's Manual): FANAHCOM's user manual, FANAHCOM-Manual.pdf beside the
+    /// program; in a build from source the repository's docs/Manual.pdf (the folder that also holds hybrid/).
+    /// </summary>
     public static string? FindManual()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        if (File.Exists(Path.Combine(dir.FullName, "Manual.pdf")))
-            return Path.Combine(dir.FullName, "Manual.pdf");
+        if (File.Exists(Path.Combine(dir.FullName, "FANAHCOM-Manual.pdf")))
+            return Path.Combine(dir.FullName, "FANAHCOM-Manual.pdf");
         for (; dir is not null; dir = dir.Parent)
-            if (File.Exists(Path.Combine(dir.FullName, "docs", "Manual.pdf")))
+            if (File.Exists(Path.Combine(dir.FullName, "docs", "Manual.pdf")) && Directory.Exists(Path.Combine(dir.FullName, "hybrid")))
                 return Path.Combine(dir.FullName, "docs", "Manual.pdf");
         return null;
     }
@@ -1126,7 +1130,7 @@ public partial class MainWindow : Window
     {
         if (FindManual() is not { } pdf)
         {
-            MessageBox.Show(this, "The manual (Manual.pdf) is not beside the program. It is in the release archive and in the docs folder of github.com/andiepp/FANAHCOM.",
+            MessageBox.Show(this, "The manual (FANAHCOM-Manual.pdf) is not beside the program. It is in the release archive and in the docs folder of github.com/andiepp/FANAHCOM.",
                 "Manual", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }

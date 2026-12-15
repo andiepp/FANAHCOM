@@ -232,6 +232,12 @@ public partial class MainWindow : Window, IUserDialogs
     {
         try
         {
+            if (ViewModel.IsHosted && Hosting.ManualPath is { } hostManual && File.Exists(hostManual))
+            {
+                Process.Start(new ProcessStartInfo(hostManual) { UseShellExecute = true });
+                return;
+            }
+
             using Stream? manual = typeof(MainWindow).Assembly.GetManifestResourceStream("ZynqForth.Manual.pdf");
             if (manual is null)
             {
