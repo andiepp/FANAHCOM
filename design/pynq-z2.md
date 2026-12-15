@@ -154,4 +154,11 @@ and labels the analog pairs by their RPi pins. Verified on the PYNQ-Z2 (JTAG loa
 The Forth kernel's banner still says "HF32 Forth on Arty Z7-20" on both boards.
 
 Not tried yet: the RPi header pins 28..41 with something wired, the shield's analog inputs
-A0..A5 with a voltage (unconnected, A0 read 1.23 V and A1..A5 0.01 V).
+A0..A5 with a known voltage.
+
+A0's 1.23 V and 1.36 V (read twice in the board view, pin 14 at 1, A1..A5 at 0.01 V) came from
+the PWM low-pass filter shield that was on the board then and has since been removed: A0 has
+only its 2.32 k + 1 k divider to ground, so 1.3 V needs a source of about 0.4 mA, and nothing
+in the FPGA can drive pin 14 except Forth. Without the shield (2026-12-15): A0 4..8 mV and
+pin 14 at 0 over a minute of readings (30 x 200), also with Lorenz running in the IDE; Forth
+driving pin 14 high reads 3.299 V and back to 7 mV within 50 ms once released.
