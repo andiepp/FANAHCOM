@@ -1,9 +1,10 @@
 # FANAHCOM: builds the boot image for the QSPI flash (design 3.5): FSBL, bitstream and ARM program.
-#   .\hybrid\sw\build_boot.ps1 [-Vitis <Vitis 2023.2 bin folder>]
-# After hybrid/build_hw.tcl and hybrid/sw/build_sw.tcl. Output: hybrid/build/boot/BOOT.bin; program_flash.ps1 writes it.
-param([string]$Vitis)
+#   .\hybrid\sw\build_boot.ps1 [-Board arty-z7-20 | pynq-z2] [-Vitis <Vitis 2023.2 bin folder>]
+# After hybrid/build_hw.tcl and hybrid/sw/build_sw.tcl. Output: hybrid/build/boot/BOOT.bin (the PYNQ-Z2's
+# under hybrid/build/pynq-z2/); program_flash.ps1 writes it.
+param([ValidateSet('arty-z7-20', 'pynq-z2')][string]$Board = 'arty-z7-20', [string]$Vitis)
 $ErrorActionPreference = 'Stop'
-$build = Join-Path $PSScriptRoot '..\build' | Resolve-Path
+$build = Join-Path $PSScriptRoot $(if ($Board -eq 'pynq-z2') { '..\build\pynq-z2' } else { '..\build' }) | Resolve-Path
 if (-not $Vitis) {
     $Vitis = @($env:XILINX_VITIS) + (Get-PSDrive -PSProvider FileSystem | ForEach-Object { Join-Path $_.Root 'Xilinx\Vitis\2023.2' }) |
         Where-Object { $_ -and (Test-Path (Join-Path $_ 'bin\bootgen.bat')) } | ForEach-Object { Join-Path $_ 'bin' } | Select-Object -First 1

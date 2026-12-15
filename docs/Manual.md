@@ -47,7 +47,7 @@ analog pins can be tried on the PC alone.
 
 | For | You need |
 |---|---|
-| FANAHCOM | A Digilent **Arty Z7-20** (Zynq-7020; the Arty Z7-10 has a smaller FPGA and does not work) and a micro-USB cable to its PROG/UART port (J14) |
+| FANAHCOM | A Digilent **Arty Z7-20** (Zynq-7020; the Arty Z7-10 has a smaller FPGA and does not work) and a micro-USB cable to its PROG/UART port (J14); or a TUL **PYNQ-Z2**, with the differences in section 2.3 |
 | The IDE, SIM, the Forth and Python windows | A PC with **Windows 10 or 11** (64 bit); the IDE brings its own .NET runtime |
 | Writing the boot image into the board's flash, once | **AMD Vitis 2023.2** (free of charge; only its programming tool is used) |
 | Python scripts | **Python 3.9 or later with numpy** (matplotlib for the examples' plots) |
@@ -110,6 +110,24 @@ board on to skip the saved Forth sources (section 15.7).
 | 0xE00000, 0xE10000 | the saved Forth sources of core 0 and core 1 |
 | 0xE20000 | the startup patch's names (for the Forth cores) |
 | 0xF00000 | the startup patch |
+
+### On the TUL PYNQ-Z2
+
+The PYNQ-Z2 carries the same Zynq-7020 as the Arty Z7-20 and shares its pins for the LEDs,
+buttons, switches, the Arduino shield (IO0 … IO13, A0 … A5, the SPI header, SCL and SDA) and
+the Pmod headers JA and JB. FANAHCOM has a boot image of its own for it, built with the board
+option `pynq-z2` (chapter 27); everything else in this manual applies, with these differences:
+
+| Part | On the PYNQ-Z2 |
+|---|---|
+| Boot jumper | **JP1** instead of JP4: JTAG for writing the flash, QSPI to start FANAHCOM. On SD it starts whatever the microSD card holds (the PYNQ Linux image, for example), so the card can stay in its slot |
+| Writing the flash | `.\program_flash.ps1 -Board pynq-z2` with the PYNQ-Z2's boot image; shut down a running Linux before switching the board off |
+| Analog inputs A6 … A8 | there are no pins A6 … A11 on the shield; the three pairs reach the Raspberry Pi header (pins 24/22, 12/32, 36/38) without the shield's protection: 0 … 1 V only, or leave them unused |
+| Audio output | none: the board has no PWM audio amplifier (its own audio jacks belong to an ADAU1761 codec, which FANAHCOM does not use); line in and line out work with the Pmod I2S2 on JA |
+| Pins 26 … 41 | no inner shield row: pins 28 … 41 are on the Raspberry Pi header (pins 8, 11, 13, 15, 19, 21, 23, 16, 10, 18, 33, 35, 37, 40); pins 26 and 27 do not exist |
+| Pmod JA | its eight pins are shared with the Raspberry Pi header, which has 2.2 kΩ pull-ups on JA3, JA4, JA9 and JA10: leave the Raspberry Pi header free while something sits on JA. The Pmod I2S2 works there as on the Arty |
+
+The PYNQ-Z2's flash is new to FANAHCOM: it starts with no saved Forth sources and no startup patch.
 
 ### Installing the IDE
 
@@ -3388,6 +3406,9 @@ from ZYNQ-DualCore-FORTH32 4.2.1) and `hybrid` (what joins them). The README lis
   engine meets timing with a few picoseconds to spare);
 - the ARM program and the boot image: AMD Vitis 2023.2, `hybrid/sw/build_sw.tcl` (it compiles
   the Forth kernel with Python 3 first) and `hybrid/sw/build_boot.ps1`;
+- for the PYNQ-Z2 (section 2.3), the same steps with the board option: `build_hw.tcl -tclargs
+  pynq-z2`, `build_sw.tcl pynq-z2`, `build_boot.ps1 -Board pynq-z2`; its files go to
+  `hybrid/build/pynq-z2`;
 - this manual: `python tools/Build-Manual.py` (Python 3 with ReportLab);
 - the tests: the IDE's and engine's unit tests, the firmware's PC tests, the hybrid link and the
   Forth words against the engine's RTL (`hybrid/sim`), the Forth regression (RTL against the

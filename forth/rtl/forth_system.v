@@ -21,7 +21,8 @@
 
 module forth_system #(
     parameter integer CLK_HZ = 100_000_000,
-    parameter integer HYBRID = 0      // FANAHCOM: 1 = beside the analog machine (ports below)
+    parameter integer HYBRID = 0,     // FANAHCOM: 1 = beside the analog machine (ports below)
+    parameter integer BOARD  = 0      // FANAHCOM: 0 = Arty Z7-20, 1 = PYNQ-Z2 (no pins 26 and 27)
 ) (
     input  wire        s_axi_aclk,
     input  wire        s_axi_aresetn,
@@ -411,9 +412,10 @@ module forth_system #(
     // ------------------------------------------------------------------
     // Shield pins: three 16-bit ports, pin n = bit n%16 of port n/16.
     // Pins 20..25 do not exist; 42..47 are the shield's SCL and SDA and the SPI header's
-    // MISO, MOSI, SCK and SS. All pins are inputs after reset.
+    // MISO, MOSI, SCK and SS. All pins are inputs after reset. On the PYNQ-Z2 (BOARD = 1) pins 26
+    // and 27 do not exist either: 26's FPGA pin is the audio codec's MCLK, 27's is not connected.
     // ------------------------------------------------------------------
-    localparam [47:0] PIN_EXISTS = 48'hFFFF_FC0F_FFFF;
+    localparam [47:0] PIN_EXISTS = BOARD == 1 ? 48'hFFFF_F00F_FFFF : 48'hFFFF_FC0F_FFFF;
 
     reg  [47:0] pin_out = 48'd0, pin_dir = 48'd0;   // pin_dir: 1 = output
     reg  [47:0] pin_meta = 48'd0, pin_sync = 48'd0;

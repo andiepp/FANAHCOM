@@ -9,11 +9,12 @@
 #   0x43C00000 (1 MB)  the analog machine, as in FANACOM
 #   0x43D00000 (4 KB)  the Forth cores
 #
-#   vivado -mode batch -nojournal -nolog -source hybrid/build_hw.tcl
-# Output: hybrid/build/hw/fanahcom.bit and fanahcom.xsa
+#   vivado -mode batch -nojournal -nolog -source hybrid/build_hw.tcl [-tclargs pynq-z2]
+# Output: hybrid/build/hw/fanahcom.bit and fanahcom.xsa; for the TUL PYNQ-Z2 (design/pynq-z2.md)
+# hybrid/build/pynq-z2/hw/ instead.
 
+set board      [expr {$argc > 0 ? [lindex $argv 0] : "arty-z7-20"}]
 set part       xc7z020clg400-1
-set board_part digilentinc.com:arty-z7-20:part0:1.1
 set axi_mhz    100
 set engine_mhz 200
 set forth_mhz  50
@@ -23,7 +24,22 @@ set here       [file dirname [file normalize [info script]]]
 set root       [file dirname $here]
 set ana_rtl    [file join $root analog fpga rtl]
 set forth_rtl  [file join $root forth rtl]
-set out_dir    [file join $here build hw]
+switch -- $board {
+    arty-z7-20 {
+        set board_part digilentinc.com:arty-z7-20:part0:1.1
+        set board_id   0
+        set pins       pins.xdc
+        set out_dir    [file join $here build hw]
+    }
+    pynq-z2 {
+        set board_part tul.com.tw:pynq-z2:part0:1.0
+        set board_id   1
+        set pins       pins-pynq-z2.xdc
+        set out_dir    [file join $here build pynq-z2 hw]
+    }
+    default { error "unknown board $board: arty-z7-20 or pynq-z2" }
+}
+puts "BUILD: FANAHCOM for the $board"
 
 file mkdir $out_dir
 create_project fanahcom [file join $out_dir proj] -part $part -force
@@ -35,7 +51,7 @@ set_property file_type {Verilog Header} [get_files ac_sine_table.svh]
 add_files -norecurse [glob [file join $forth_rtl *.v]]
 add_files -norecurse [file join $here rtl fanahcom_glue.v]
 set_property include_dirs $ana_rtl [current_fileset]
-add_files -fileset constrs_1 -norecurse [file join $here pins.xdc]
+add_files -fileset constrs_1 -norecurse [file join $here $pins]
 update_compile_order -fileset sources_1
 
 create_bd_design system
@@ -55,7 +71,8 @@ set_property -dict [list \
 create_bd_cell -type module -reference fanacom_top fanacom
 set_property CONFIG.CLK_HZ [expr {$engine_mhz * 1000000}] [get_bd_cells fanacom]
 create_bd_cell -type module -reference forth_system forth
-set_property -dict [list CONFIG.CLK_HZ [expr {$forth_mhz * 1000000}] CONFIG.HYBRID 1] [get_bd_cells forth]
+set_property -dict [list CONFIG.CLK_HZ [expr {$forth_mhz * 1000000}] CONFIG.HYBRID 1 CONFIG.BOARD $board_id] \
+    [get_bd_cells forth]
 create_bd_cell -type module -reference fanahcom_glue glue
 
 create_bd_cell -type ip -vlnv xilinx.com:ip:axi_interconnect axi_ic
@@ -94,16 +111,18 @@ foreach seg [get_bd_addr_segs -of_objects [get_bd_addr_spaces ps7/Data]] {
     }
 }
 
-# the board parts (design, section 4)
+# the board parts (design, section 4); the PYNQ-Z2 has no PWM audio output
+set outs [expr {$board_id == 1 ? {led rgb} : {led rgb aud}}]
 foreach {port dir msb} {led O 3  rgb O 5  aud O 1  btn I 3  sw I 1  an_p I 8  an_n I 8
                         ck_io IO 13  ck_a IO 5  ck_ioh IO 15  ck_x IO 5  pmod IO 15} {
+    if {$port eq "aud" && $board_id == 1} { continue }
     create_bd_port -dir $dir -from $msb -to 0 $port
 }
 connect_bd_net [get_bd_ports btn] [get_bd_pins fanacom/btn] [get_bd_pins forth/btn]
 connect_bd_net [get_bd_ports sw]  [get_bd_pins fanacom/sw]  [get_bd_pins forth/sw]
 foreach p {an_p an_n} { connect_bd_net [get_bd_ports $p] [get_bd_pins fanacom/$p] }
 foreach p {ck_io ck_a ck_ioh ck_x pmod} { connect_bd_net [get_bd_ports $p] [get_bd_pins forth/$p] }
-foreach p {led rgb aud} { connect_bd_net [get_bd_ports $p] [get_bd_pins glue/$p] }
+foreach p $outs { connect_bd_net [get_bd_ports $p] [get_bd_pins glue/$p] }
 foreach {from to} {fanacom/owners glue/owners  fanacom/led glue/ana_led  fanacom/rgb glue/ana_rgb
                    fanacom/aud glue/ana_aud  fanacom/dac glue/ana_dac  fanacom/cmp glue/ana_cmp
                    forth/led glue/forth_led  forth/rgb glue/forth_rgb  forth/aud glue/forth_aud
