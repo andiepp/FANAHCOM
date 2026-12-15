@@ -31,6 +31,21 @@ r = b.single(ic=0.001, op=0.2)
 print(r.peak["S1"], r.capture["S1"][:5])
 ```
 
+<p align="center">
+  <img src="docs/images/readme/hero.png" width="100%" alt="The FANAHCOM IDE running a parameter sweep, with the Forth window of the two cores in front">
+</p>
+
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/images/readme/forth-window.png" alt="The Forth window: editor, the two cores’ terminals, stacks and dictionary"><br><sub>The Forth window: editor, the two cores’ terminals, stacks and dictionary</sub></td>
+    <td width="50%" align="center"><img src="docs/images/readme/pattern.png" alt="The pattern generator’s editor in the Forth window"><br><sub>The pattern generator’s editor in the Forth window</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/images/readme/line-rack.png" alt="Line in through a 1 kHz filter to line out, on the rack with the Pmod I2S2’s plates"><br><sub>Line in through a 1 kHz filter to line out, on the rack with the Pmod I2S2’s plates</sub></td>
+    <td width="50%" align="center"><img src="docs/images/readme/lorenz.png" alt="The Lorenz attractor on the analog machine"><br><sub>The Lorenz attractor on the analog machine</sub></td>
+  </tr>
+</table>
+
 ## Download
 
 The [releases page](https://github.com/andiepp/FANAHCOM/releases) has:
