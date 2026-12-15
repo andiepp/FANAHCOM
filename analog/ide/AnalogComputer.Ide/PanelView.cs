@@ -256,7 +256,7 @@ public sealed class PanelView : FrameworkElement
     {
         var s = snapshot;
         bool overloaded = s is not null && s.Overloaded(e.Name);
-        if (overloaded && e.Kind is not (ElementKind.Reference or ElementKind.Input or ElementKind.Digital))
+        if (overloaded && e.Kind is not (ElementKind.Reference or ElementKind.Input or ElementKind.Digital or ElementKind.LineIn))
             Retro.Lamp(dc, SymbolShape.Map(e, SymbolPainter.LampOf(e.Kind)), 5, Retro.LampRed, true);
         if (channelOf.TryGetValue(e.Name, out int ch))
         {
@@ -271,7 +271,7 @@ public sealed class PanelView : FrameworkElement
             dc.DrawRoundedRectangle(PanelPalette.Channels[ch], null, r, 2, 2);
             painter.DrawText(dc, PanelPalette.ChannelName(ch), 9.5, Brushes.White, new Point(r.X + 6.5, r.Y - 0.5), 0.5, isBold: true);
         }
-        if (ShowPeaks && s is not null && s.Has(e.Name) && e.Kind is not (ElementKind.Reference or ElementKind.Input or ElementKind.Digital))
+        if (ShowPeaks && s is not null && s.Has(e.Name) && e.Kind is not (ElementKind.Reference or ElementKind.Input or ElementKind.Digital or ElementKind.LineIn))
         {
             double pk = s.PeakOf(e.Name);
             var brush = overloaded ? palette.Error : pk > 0.9 ? palette.Warning : palette.Faint;
@@ -814,10 +814,10 @@ public sealed class PanelView : FrameworkElement
             InvalidateVisual();
             return true;
         }
-        if (el.Kind is not (ElementKind.Potentiometer or ElementKind.Input or ElementKind.Digital))
+        if (el.Kind is not (ElementKind.Potentiometer or ElementKind.Input or ElementKind.Digital or ElementKind.LineIn))
             return false;
         double step = fine ? 0.001 : 0.01;
-        double min = el.Kind is ElementKind.Input or ElementKind.Digital ? -1 : Parameter.LowestSetting(el);
+        double min = el.Kind is ElementKind.Input or ElementKind.Digital or ElementKind.LineIn ? -1 : Parameter.LowestSetting(el);
         double value = Math.Clamp(Math.Round(el.Setting + direction * step, 6), min, 1);
         if (value != el.Setting)
         {
@@ -1112,7 +1112,7 @@ public sealed class PanelView : FrameworkElement
                 menu.Items.Add(Item("+1", () => Change(() => el.Setting = 1), el.Setting > 0));
                 menu.Items.Add(Item("−1", () => Change(() => el.Setting = -1), el.Setting < 0));
                 break;
-            case ElementKind.Input or ElementKind.Digital when !rack:
+            case ElementKind.Input or ElementKind.Digital or ElementKind.LineIn when !rack:
                 menu.Items.Add(Item("SIM _value…", () => Edit(el)));
                 break;
             case ElementKind.Generator:
@@ -1223,7 +1223,7 @@ public sealed class PanelView : FrameworkElement
             Change(() => el.Setting = el.Setting < 0 ? 1 : -1);
             return;
         }
-        if (Overlay is null || el.Kind is not (ElementKind.Potentiometer or ElementKind.Input or ElementKind.Digital or ElementKind.Generator))
+        if (Overlay is null || el.Kind is not (ElementKind.Potentiometer or ElementKind.Input or ElementKind.Digital or ElementKind.LineIn or ElementKind.Generator))
             return;
         bool frequency = el.Kind == ElementKind.Generator && !amplitude;
         var box = new TextBox
@@ -1262,11 +1262,11 @@ public sealed class PanelView : FrameworkElement
                 SetValue(el, pv);
             else if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double v))
             {
-                double min = el.Kind is ElementKind.Input or ElementKind.Digital ? -1 : 0;
+                double min = el.Kind is ElementKind.Input or ElementKind.Digital or ElementKind.LineIn ? -1 : 0;
                 if (v < min || v > 1)
                     Message?.Invoke(el.Kind switch
                     {
-                        ElementKind.Input or ElementKind.Digital => "an input is between −1 and +1 machine unit",
+                        ElementKind.Input or ElementKind.Digital or ElementKind.LineIn => "an input is between −1 and +1 machine unit",
                         ElementKind.Generator => "the amplitude goes from 0 to 1 machine unit",
                         _ => "a potentiometer goes from 0 to 1; use weight 10 or an inverter",
                     });

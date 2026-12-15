@@ -63,7 +63,7 @@ module forth_system #(
 
     // pattern generator: its 200 MHz clock and the Pmod pins (JA1..4,7..10, JB1..4,7..10)
     input  wire        pg_clk,
-    output wire [15:0] pmod,
+    inout  wire [15:0] pmod,
 
     // audio jack: {AUD_SD (amplifier on), AUD_PWM (into the board's low-pass filter)}
     output wire [1:0]  aud,
@@ -72,6 +72,10 @@ module forth_system #(
     // and the analog machine's XADC registers (rtl/xadc_rx.v)
     input  wire [7:0]  ana_own,    // 1: the analog machine drives this pin
     input  wire [7:0]  ana_out,    // its level
+    // FANAHCOM: the analog machine's Pmod I2S2 codec on JA (pg_clk's domain), unless ja_pg
+    input  wire        ja_pg,      // 1: JA belongs to the pattern generator
+    input  wire [6:0]  i2s_o,      // JA1..4, JA7..9
+    output wire        i2s_sdout,  // JA10
     input  wire        xb_req,
     input  wire [4:0]  xb_a,
     input  wire [15:0] xb_d,
@@ -631,8 +635,10 @@ module forth_system #(
         .clk(clk), .rst(per_rst | unit_rst[12]), .we(io_store && io_pg), .reg_sel(io_k[3:0]),
         .wdata(mem_wdata[15:0]), .rdata(pg_rdata), .arm_status(pg_status), .arm_out(pg_out),
         .pg_clk(pg_clk), .trig_pins({ck_x, ck_ioh, 6'd0, ck_a, ck_io}), .trig_btn(btn),
-        .pins(pmod)
+        .pins(pmod),
+        .ext_sel(HYBRID != 0 && !ja_pg), .ext_o({1'b0, i2s_o}), .ext_t(8'h80)
     );
+    assign i2s_sdout = pmod[7];
 
     // ------------------------------------------------------------------
     // I/O registers (CPU side), register k at $100000 + 4k. Reads are registered like

@@ -1,0 +1,11 @@
+: settled begin line-status 256 and until ;
+line-open settled .line
+: w16 16 0 do i 1+ 4096 * i 1+ -1000 * line! loop ;
+: skip begin line@ 2dup or 0= while 2drop repeat ;
+: r16 skip swap . . 15 0 do line@ swap . . loop ;
+: fs begin fline@ fdup f0= while fdrop fdrop repeat ;
+line-open w16 r16
+line-open 0.5e -0.25e fline! skip swap . .
+line-open -2097152 4194304 line! fs f. f.
+.line
+line-close

@@ -24,7 +24,8 @@ public sealed record SymbolShape(Size Size, Point Output, (Point At, Entry Entry
         ElementKind.Function => new(new(70, 56), new(70, 28), [(new(0, 28), Entry.Left)]),
         ElementKind.Comparator => new(new(80, 70), new(80, 35), [(new(0, 18), Entry.Left), (new(0, 52), Entry.Left), (new(40, 70), Entry.Bottom)]),
         ElementKind.Reference => new(new(50, 30), new(50, 15), []),
-        ElementKind.Input or ElementKind.Digital => new(new(56, 30), new(56, 15), []),
+        ElementKind.Input or ElementKind.Digital or ElementKind.LineIn => new(new(56, 30), new(56, 15), []),
+        ElementKind.LineOut => new(new(44, 30), new(44, 15), [(new(0, 15), Entry.Left)]),
         ElementKind.Generator => new(new(70, 56), new(70, 28), []),
         // the board support package (design 6.11); an LED has no output (its point is never used)
         ElementKind.Switch or ElementKind.Button => new(new(60, 30), new(60, 18), []),
@@ -373,6 +374,30 @@ public sealed class SymbolPainter(PanelPalette palette, double pixelsPerDip)
                 dc.DrawRectangle(palette.Ink, null, new Rect(11.5, 11.5, 7, 7));
                 T(e.Setting.ToString("+0.000;−0.000", CultureInfo.InvariantCulture), 10, palette.Faint, new Point(29, 17), isMono: true);
                 break;
+            case ElementKind.LineIn:
+            {
+                // FANAHCOM: the Pmod I2S2's line in, a jack with a wave in it (the value is SIM's)
+                dc.DrawEllipse(palette.Fill, pen, new Point(15, 15), 11, 11);
+                var wave = new StreamGeometry();
+                using (var g = wave.Open())
+                {
+                    g.BeginFigure(new Point(8, 15), false, false);
+                    g.BezierTo(new Point(10.5, 8), new Point(12.5, 8), new Point(15, 15), true, true);
+                    g.BezierTo(new Point(17.5, 22), new Point(19.5, 22), new Point(22, 15), true, true);
+                }
+                dc.DrawGeometry(null, Make(selected ? palette.Selection : palette.Ink, 1.6), wave);
+                T(e.Setting.ToString("+0.000;−0.000", CultureInfo.InvariantCulture), 10, palette.Faint, new Point(29, 17), isMono: true);
+                break;
+            }
+            case ElementKind.LineOut:
+            {
+                // FANAHCOM: the Pmod I2S2's line out, a jack the cord goes into
+                dc.DrawLine(pen, new Point(0, 15), new Point(16, 15));
+                dc.DrawEllipse(palette.Fill, pen, new Point(27, 15), 11, 11);
+                dc.DrawEllipse(null, pen, new Point(27, 15), 5, 5);
+                dc.DrawEllipse(palette.Ink, null, new Point(27, 15), 2, 2);
+                break;
+            }
         }
 
         // weights at plugged inputs (as written in the classic symbol)
@@ -435,7 +460,7 @@ public sealed class SymbolPainter(PanelPalette palette, double pixelsPerDip)
         ElementKind.Multiplier or ElementKind.Function or ElementKind.Generator => 14,
         ElementKind.Comparator => 24,
         ElementKind.Reference => 22,
-        ElementKind.Input or ElementKind.Digital => 30,
+        ElementKind.Input or ElementKind.Digital or ElementKind.LineIn => 30,
         ElementKind.Switch or ElementKind.Button => 19,
         _ => 10,
     };

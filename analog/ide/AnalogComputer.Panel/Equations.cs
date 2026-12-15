@@ -168,6 +168,14 @@ public static class Equations
             foreach (var (e, c) in lit)
                 lines.Add(new Line(c == "in" ? e.Name : $"{e.Name} {c}", Format(Source(e, c))));
         }
+        // FANAHCOM: the line outputs (the Pmod I2S2) and what they play
+        var played = Sorted(doc, ElementKind.LineOut).Where(e => doc.WireAt(e.Name, "in") is not null).ToList();
+        if (played.Count > 0)
+        {
+            lines.Add(new Line("Line out (±1 MU: the D/A's full scale)", null));
+            foreach (var e in played)
+                lines.Add(new Line(e.Name, Format(Source(e, "in"))));
+        }
         var probed = doc.Scope.Channels.Select((n, ch) => (n, ch)).Where(c => c.n is not null).ToList();
         if (probed.Count > 0)
         {

@@ -28,8 +28,7 @@ public sealed class HelpWindow : Window
     private readonly Action<string> insert;
     private HelpEntry? shown;
 
-    private static string PlaceFile => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ZYNQ-DualCore-FORTH32", "help-window.txt");
+    private static string PlaceFile => Path.Combine(AppFolder.Path, "help-window.txt");
 
     public static WordHelp Help
     {

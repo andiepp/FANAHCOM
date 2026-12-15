@@ -1,0 +1,17 @@
+{
+  "format": "fpga-analog-computer-patch",
+  "version": 1,
+  "title": "FANAHCOM board test: generator to line out L",
+  "description": "T8 and T9 (design/pmod-i2s2.md): G1, a sine of Fs/48 = 1017.25 Hz at 0.25, plays on line out L (LO0); line in L and R (LI0, LI1) on the scope. Line out R is left to Forth (line-t9.fs).",
+  "elements": [
+    { "name": "G1", "kind": "Generator", "x": 40, "y": 130, "setting": 0.25, "waveform": "Sine", "frequency": 1017.2526041666666 },
+    { "name": "LO0", "kind": "LineOut", "x": 200, "y": 145 },
+    { "name": "LI0", "kind": "LineIn", "x": 40, "y": 260, "setting": 0 },
+    { "name": "LI1", "kind": "LineIn", "x": 40, "y": 330, "setting": 0 }
+  ],
+  "wires": [
+    { "from": "G1", "to": "LO0", "port": "in", "weight": 1 }
+  ],
+  "scope": { "channels": ["LI0", "LI1", "G1", null], "display": "Time", "xChannel": 0, "yChannel": 1, "window": 0 },
+  "run": { "icSeconds": 0.01, "opSeconds": 10, "mode": "Manual", "haltOnOverload": false, "timeScale": 1 }
+}

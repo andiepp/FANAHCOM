@@ -29,6 +29,7 @@ file mkdir $out_dir
 create_project fanahcom [file join $out_dir proj] -part $part -force
 set_property board_part $board_part [current_project]
 add_files -norecurse [list [file join $ana_rtl fanacom_top.v] [file join $ana_rtl fanacom_xadc.v] \
+    [file join $ana_rtl fanahcom_i2s2.v] \
     [file join $ana_rtl ac_engine.sv] [file join $ana_rtl ac_sine_table.svh]]
 set_property file_type {Verilog Header} [get_files ac_sine_table.svh]
 add_files -norecurse [glob [file join $forth_rtl *.v]]
@@ -95,7 +96,7 @@ foreach seg [get_bd_addr_segs -of_objects [get_bd_addr_spaces ps7/Data]] {
 
 # the board parts (design, section 4)
 foreach {port dir msb} {led O 3  rgb O 5  aud O 1  btn I 3  sw I 1  an_p I 8  an_n I 8
-                        ck_io IO 13  ck_a IO 5  ck_ioh IO 15  ck_x IO 5  pmod O 15} {
+                        ck_io IO 13  ck_a IO 5  ck_ioh IO 15  ck_x IO 5  pmod IO 15} {
     create_bd_port -dir $dir -from $msb -to 0 $port
 }
 connect_bd_net [get_bd_ports btn] [get_bd_pins fanacom/btn] [get_bd_pins forth/btn]
@@ -109,6 +110,7 @@ foreach {from to} {fanacom/owners glue/owners  fanacom/led glue/ana_led  fanacom
                    glue/ana_own forth/ana_own  glue/ana_out forth/ana_out
                    fanacom/xb_req forth/xb_req  fanacom/xb_a forth/xb_a  fanacom/xb_d forth/xb_d
                    forth/xb_ack fanacom/xb_ack
+                   fanacom/ja_pg forth/ja_pg  fanacom/i2s_o forth/i2s_o  forth/i2s_sdout fanacom/i2s_sdout
                    forth/lk_req fanacom/lk_req  forth/lk_addr fanacom/lk_addr  forth/lk_wdata fanacom/lk_wdata
                    forth/lk_we fanacom/lk_we  fanacom/lk_ack forth/lk_ack  fanacom/lk_rdata forth/lk_rdata} {
     connect_bd_net [get_bd_pins $from] [get_bd_pins $to]

@@ -8,6 +8,8 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // the hosted Forth window keeps its files in FANAHCOM's data folder, beside the IDE
+        ZynqForth.AppFolder.Path = AnalogComputer.Panel.DataFolder.Path;
         // --render <example index | .acpatch file> <png> [seconds] [peaks] [op] [eq|scaling] [rack] [dvm=NAME]: a picture after a run, then exit
         if (e.Args.Length >= 3 && e.Args[0] == "--render")
         {

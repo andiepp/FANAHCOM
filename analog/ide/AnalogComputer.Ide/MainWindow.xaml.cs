@@ -492,6 +492,8 @@ public partial class MainWindow : Window
         Add(ElementType.Button, 0, "Button");
         Add(ElementType.Led, 0, "RGB LED");
         Add(ElementType.Lamp, 0, "LED");
+        Add(ElementType.LineIn, 0, "Line in (Pmod I2S2)");
+        Add(ElementType.LineOut, 0, "Line out (Pmod I2S2)");
         // a new reference takes the sign of the palette button it came from
         Panel.Placed = e =>
         {
@@ -1095,6 +1097,14 @@ public partial class MainWindow : Window
                 "in: 0 … 1 MU from dark to full\n\nOne of the MAX1000's LEDs (LED0 … LED7). It shines with the value at its " +
                 "input (below 0: dark). In SIM the symbol and the rack glow; on the board the LED itself. It has no output. " +
                 "LED0 … LED3 show IC, OP, HOLD and an overload while the patch leaves them free.",
+            ElementKind.LineIn =>
+                "−1 … +1 MU: the line input's full scale (about 2 V peak)\n\nThe Pmod I2S2's line in on JA: LI0 is left, LI1 right. " +
+                "The codec's A/D samples at 48.8 or 97.7 kHz; each sample is written into the element's value slot, held until the next one. " +
+                "In SIM, and on a board without the codec, its value is set with the mouse wheel or a double click (−1 … +1).",
+            ElementKind.LineOut =>
+                "in: −1 … +1 MU, the D/A's full scale (about 2 V peak)\n\nThe Pmod I2S2's line out on JA: LO0 is left, LO1 right. " +
+                "The codec plays the mean of the value at its input over each sample period (48.8 or 97.7 kHz). A line output " +
+                "without a cord is left to the Forth cores (line!, fline!). It has no output.",
             _ => el.Type.Title,
         };
         MessageBox.Show(this, text, $"{el.Name}  {el.Type.Title}", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -1535,6 +1545,21 @@ public partial class MainWindow : Window
         UseProfile(BoardProfile.ArtyZ7);
         sim.RunFor(0.01);
         Check(sim.Error is null && sim.Latest?.Table.Formats.FrameSeconds == 1e-6, "SIM as Arty Z7-20 again: the 1 µs frame");
+        // FANAHCOM: the Pmod I2S2's line in and line out (design/pmod-i2s2.md): LI0 through a summer to LO0 in SIM
+        Load(new PanelDocument(), null, start: false);
+        Panel.PlaceAt(ElementType.LineIn, new Point(100, 100));
+        Panel.PlaceAt(ElementType.Summer, new Point(250, 100));
+        Panel.PlaceAt(ElementType.LineOut, new Point(400, 100));
+        Check(doc.Find("LI0") is { Kind: ElementKind.LineIn } && doc.Find("LO0") is { Kind: ElementKind.LineOut }, "line in and out placed as LI0, LO0");
+        doc.Connect("LI0", "S1", "in1");
+        doc.Connect("S1", "LO0", "in");
+        doc["LI0"].Setting = 0.5;
+        OnChanged();
+        sim.RunFor(0.01);
+        Refresh();
+        Check(sim.Error is null && sim.Latest is { } ls && ls.Has("S1") && Math.Abs(ls.Value("S1") + 0.5) < 1e-3, $"SIM: LI0 0.5 through S1 to LO0: {sim.Error}");
+        Check(Rack.Layout.Slot("LI0") is not null && Rack.Layout.Input("LO0", "in") is not null, "the rack's line in and line out modules");
+        Check(Equations.Text(doc).Contains("LO0", StringComparison.Ordinal), "the equations list LO0");
         // the machine is finite: the 17th integrator is refused
         Load(new PanelDocument(), null, start: false);
         for (int i = 0; i < 17; i++)

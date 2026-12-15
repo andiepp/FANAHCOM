@@ -66,6 +66,7 @@ public sealed class RackLayout
         ElementKind.Reference or ElementKind.Generator => (C("#55595E"), C("#3A3D41")),
         ElementKind.Input => (C("#3F6466"), C("#2C4A4C")),
         ElementKind.Digital => (C("#4A5A70"), C("#334054")),
+        ElementKind.LineIn or ElementKind.LineOut => (C("#5A5470"), C("#403B54")),
         _ => (C("#3E444B"), C("#262A2F")),
     };
 
@@ -465,7 +466,7 @@ public sealed class RackView : FrameworkElement
         // overload lamps of the modules in use
         foreach (var slot in layout.Slots)
         {
-            if (slot.Type is not { } t || t.Kind is ElementKind.Potentiometer or ElementKind.Reference or ElementKind.Input or ElementKind.Digital || BoardSupport.IsBoard(t.Kind) || document.Find(slot.Element) is null)
+            if (slot.Type is not { } t || t.Kind is ElementKind.Potentiometer or ElementKind.Reference or ElementKind.Input or ElementKind.Digital or ElementKind.LineIn or ElementKind.LineOut || BoardSupport.IsBoard(t.Kind) || document.Find(slot.Element) is null)
                 continue;
             Retro.Lamp(dc, RackLayout.LampOf(slot), 4.5, Retro.LampRed, s is not null && s.Overloaded(slot.Element));
         }
@@ -630,8 +631,13 @@ public sealed class RackView : FrameworkElement
         var plate = RackLayout.NamePlate(slot);
         dc.DrawRoundedRectangle(Retro.Solid(Retro.Alpha(Colors.Black, el is null ? 0.15 : 0.35)), null, plate, 2, 2);
         Center(BoardSupport.Label(slot.Element, document.Profile), 12.5, el is null ? Retro.Alpha(Cream, 0.55) : Cream, b.Y + 3);
+        void Jack(Point c, string ring)
+        {
+            dc.DrawEllipse(Retro.Solid(Retro.C(ring)), Retro.Pen(Retro.Alpha(Colors.Black, 0.6), 1), c, 11, 11);
+            dc.DrawEllipse(Retro.Solid(Retro.C("#121416")), null, c, 5, 5);
+        }
         var kind = slot.Type.Kind;
-        if (kind is not (ElementKind.Potentiometer or ElementKind.Reference or ElementKind.Input or ElementKind.Digital) && !BoardSupport.IsBoard(kind) && el is null)
+        if (kind is not (ElementKind.Potentiometer or ElementKind.Reference or ElementKind.Input or ElementKind.Digital or ElementKind.LineIn or ElementKind.LineOut) && !BoardSupport.IsBoard(kind) && el is null)
             Retro.Lamp(dc, RackLayout.LampOf(slot), 4.5, Retro.LampRed, false);
         switch (kind)
         {
@@ -775,6 +781,29 @@ public sealed class RackView : FrameworkElement
                 Retro.Recess(dc, win, Retro.C("#101214"), 2);
                 Center(v.ToString("+0.00;−0.00;0.00", CultureInfo.InvariantCulture), 11, Retro.C("#F3F0E6"), win.Y + 2, Retro.Mono);
                 Center("FORTH", 9, Retro.Alpha(Cream, 0.6), b.Y + 76);
+                break;
+            }
+            case ElementKind.LineIn:
+            {
+                // FANAHCOM: the Pmod I2S2's line in (the window shows SIM's value)
+                double v = el?.Setting ?? 0;
+                var win = new Rect(b.X + 3, b.Y + 50, b.Width - 6, 18);
+                Retro.Recess(dc, win, Retro.C("#101214"), 2);
+                Center(v.ToString("+0.00;−0.00;0.00", CultureInfo.InvariantCulture), 11, Retro.C("#F3F0E6"), win.Y + 2, Retro.Mono);
+                Center(slot.Element.EndsWith('0') ? "L" : "R", 10, Retro.Alpha(Cream, 0.8), b.Y + 76);
+                Jack(new Point(b.X + b.Width / 2, b.Y + 160), "#3D7EC4");
+                break;
+            }
+            case ElementKind.LineOut:
+            {
+                // FANAHCOM: the Pmod I2S2's line out: what it plays, and its jack
+                // the cord's jack is at the top (+50), the window below it
+                double? v = document.WireAt(slot.Element, "in") is { } w ? Editor?.ValueOf(w.From) : null;
+                var win = new Rect(b.X + 3, b.Y + 74, b.Width - 6, 18);
+                Retro.Recess(dc, win, Retro.C("#101214"), 2);
+                Center(v is { } x ? x.ToString("+0.00;−0.00;0.00", CultureInfo.InvariantCulture) : "FORTH", v is null ? 9.5 : 11, Retro.C("#F3F0E6"), win.Y + (v is null ? 2.5 : 2), Retro.Mono);
+                Center(slot.Element.EndsWith('0') ? "L" : "R", 10, Retro.Alpha(Cream, 0.8), b.Y + 100);
+                Jack(new Point(b.X + b.Width / 2, b.Y + 160), "#4CA05A");
                 break;
             }
             case ElementKind.Potentiometer:
@@ -1154,7 +1183,7 @@ public sealed class RackView : FrameworkElement
     {
         if ((Keyboard.Modifiers & ModifierKeys.Control) != 0)
             return;        // zoom: the window handles it
-        if (layout.SlotAt(e.GetPosition(this)) is { Type: { Kind: ElementKind.Potentiometer or ElementKind.Input or ElementKind.Digital or ElementKind.Generator } } slot)
+        if (layout.SlotAt(e.GetPosition(this)) is { Type: { Kind: ElementKind.Potentiometer or ElementKind.Input or ElementKind.Digital or ElementKind.LineIn or ElementKind.Generator } } slot)
         {
             if (document.Find(slot.Element) is { } el && Editor is { } ed)
                 ed.Turn(el, Math.Sign(e.Delta), (Keyboard.Modifiers & ModifierKeys.Shift) != 0);

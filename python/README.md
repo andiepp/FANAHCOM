@@ -20,8 +20,10 @@ x = r.capture["I1"]                  # a scope channel as a numpy array; r.captu
 ## How it reaches the machine
 
 The IDE owns the board's serial port. While it runs it serves scripts on a local connection
-(TCP on 127.0.0.1 only, with a token), published in the file `FANAHCOM\script-server.json` in the
-user's local application data. The IDE compiles the patch, so a script loads the same `.acpatch`
+(TCP on 127.0.0.1 only, with a token), published in the file `script-server.json` beside the IDE's
+`FANAHCOM.exe` (in the user's local application data only when the IDE's folder cannot be
+written). A script finds it through the package copy in the IDE's `python` folder, or through the
+environment variable `FANAHCOM_IDE` (the IDE's `FANAHCOM.exe`). The IDE compiles the patch, so a script loads the same `.acpatch`
 files the IDE saves.
 
 `Board.connect()` takes, in this order:

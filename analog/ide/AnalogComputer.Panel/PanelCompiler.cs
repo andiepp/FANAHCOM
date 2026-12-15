@@ -22,12 +22,12 @@ public static class PanelCompiler
         // switches, buttons and digital inputs are inputs to the engine (slots the host, the board or
         // the Forth cores write, design 6.11, FANAHCOM 3.6)
         var cap = doc.Capacity;
-        var patch = new Patch { Capacity = cap with { Potentiometers = cap.Potentiometers + 1, Inputs = cap.Inputs + cap.Switches + cap.Buttons + cap.Digitals } };
+        var patch = new Patch { Capacity = cap with { Potentiometers = cap.Potentiometers + 1, Inputs = cap.Inputs + cap.Switches + cap.Buttons + cap.Digitals + cap.LineIns } };
         var probed = new HashSet<string>(doc.Scope.Channels.Where(c => c is not null)!, StringComparer.Ordinal);
         // an LED shows the value slot of each source: a potentiometer there needs one of its own
         foreach (var w in doc.Wires)
-            if (doc.Find(w.To) is { } light && BoardSupport.IsLight(light.Kind))
-                probed.Add(w.From);
+            if (doc.Find(w.To) is { } light && (BoardSupport.IsLight(light.Kind) || light.Kind == ElementKind.LineOut))
+                probed.Add(w.From);       // and a line output plays it
         // FANAHCOM: a digital potentiometer, and one that feeds it, keep a slot of their own, so the
         // digital one's setting sits alone in one term word (design 3.6)
         foreach (var e in doc.Elements.Where(e => e.Kind == ElementKind.Potentiometer && e.Digital))
@@ -104,7 +104,7 @@ public static class PanelCompiler
                 case ElementKind.Reference:
                     patch.Reference(e.Name, e.Setting < 0 ? -1 : 1);
                     break;
-                case ElementKind.Input or ElementKind.Switch or ElementKind.Button or ElementKind.Digital:
+                case ElementKind.Input or ElementKind.Switch or ElementKind.Button or ElementKind.Digital or ElementKind.LineIn:
                     patch.Input(e.Name);
                     break;
                 case ElementKind.Generator:

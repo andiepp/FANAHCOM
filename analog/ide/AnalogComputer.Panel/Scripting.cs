@@ -139,7 +139,7 @@ public sealed class ScriptService(IScriptHost host)
         double v = e.Kind switch
         {
             ElementKind.Potentiometer => Math.Clamp(value, Parameter.LowestSetting(e), 1),
-            ElementKind.Digital or ElementKind.Input => Math.Clamp(value, -1, 1),
+            ElementKind.Digital or ElementKind.Input or ElementKind.LineIn => Math.Clamp(value, -1, 1),
             ElementKind.Switch => value > 0 ? 1 : 0,
             _ => throw new ScriptException($"{name} is a {e.Kind.ToString().ToLowerInvariant()}: it has no setting a script can change"),
         };
@@ -406,9 +406,8 @@ public sealed class ScriptServer : IDisposable
     /// <summary>A client said hello, or went (the windowless host ends with its last one).</summary>
     public event Action? ClientsChanged;
 
-    /// <summary>Where a script finds the IDE's server: the user's own folder (design 5).</summary>
-    public static string InfoFile => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FANAHCOM", "script-server.json");
+    /// <summary>Where a script finds the IDE's server (design 5): the IDE's data folder, beside its program.</summary>
+    public static string InfoFile => DataFolder.File("script-server.json");
 
     public string InfoJson(string kind) => new JsonObject
     {

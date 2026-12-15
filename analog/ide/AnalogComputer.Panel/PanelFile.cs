@@ -66,7 +66,7 @@ public static class PanelFile
                 Kind = e.Kind,
                 X = e.X,
                 Y = e.Y,
-                Setting = e.Kind is ElementKind.Potentiometer or ElementKind.Reference or ElementKind.Input or ElementKind.Generator or ElementKind.Switch or ElementKind.Digital ? e.Setting : null,
+                Setting = e.Kind is ElementKind.Potentiometer or ElementKind.Reference or ElementKind.Input or ElementKind.Generator or ElementKind.Switch or ElementKind.Digital or ElementKind.LineIn ? e.Setting : null,
                 TimeScale = e.Kind == ElementKind.Integrator ? e.TimeScale : null,
                 Function = e.Function,
                 Waveform = e.Kind == ElementKind.Generator ? e.Waveform : null,

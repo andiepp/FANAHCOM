@@ -143,6 +143,9 @@ S32, and so on). **F2** shows help for the selected element.
 | Switch (SW0, SW1) | 2 | The board's slide switches: +1 when on, otherwise the off value (0 or −1). Section 9.7. |
 | Button (BTN0 … BTN3) | 4 | The board's push buttons: +1 while pressed, otherwise the off value (0 or −1). |
 | RGB LED (LD4, LD5) | 2 | The board's RGB LEDs: inputs r, g, b from dark (0 and below) to full (+1). No output. |
+| Digital input (D) | 8 | FANAHCOM: a value the Forth cores write. In SIM: set by hand. Section 9.9. |
+| Line in (LI0, LI1) | 2 | FANAHCOM with a Pmod I2S2: line in L and R, −1 … +1 MU at full scale. In SIM: a value set by hand. Section 9.11. |
+| Line out (LO0, LO1) | 2 | FANAHCOM with a Pmod I2S2: line out L and R play their input, −1 … +1 MU at full scale. No output. |
 
 An open input jack is 0.
 
@@ -592,6 +595,25 @@ saves them with the patch. A script can also run from a terminal or Jupyter whil
 (`pip install` the package from the IDE's `python` folder, or put that folder on `PYTHONPATH`); it
 finds the running IDE by a file in your user folder. With no IDE running, `Board.connect()` starts the
 IDE's program without a window on the board's port, and it ends with the script.
+
+### 9.11 FANAHCOM: line in and line out
+
+With a **Digilent Pmod I2S2** on header JA (its jumper JP1 in *SLV*) the board has a stereo line
+input and output: 24-bit converters at 48.828 kHz, about 2 V peak at full scale (±1 MU).
+
+**Line in** (LI0 left, LI1 right; palette *Line in (Pmod I2S2)*, rack module *Line in L, R*) is a
+source: each new sample is written into its value slot and held there until the next one, about every
+20 µs. Its jack on the rack is blue, as on the module. In SIM, and on a board without the codec, it is
+a value set with the mouse wheel or a double click, as an analog input.
+
+**Line out** (LO0, LO1; *Line out (Pmod I2S2)*, rack module *Line out L, R*) has one input and no
+output. The codec plays the mean of the input's value over each sample period: the machine's 1 µs
+frames, filtered down to the codec's rate. A line output without a cord, or a patch without one,
+leaves that side to the Forth cores (`line!`, Forth manual section 5.27), so a patch can play L while
+Forth plays R. The window on the rack shows what it plays, or FORTH.
+
+The example *line in through a 1 kHz filter* (`examples/line-filter.acpatch`) filters line in L
+with a first-order filter at the engine's frame rate: the low-pass to LO0, the high-pass to LO1.
 
 ## 10. Files and examples
 

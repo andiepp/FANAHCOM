@@ -73,8 +73,8 @@
 ],
 "examples": [
 ": run-time ( -- ms ) ms@ pg-start begin pg-status 4 and until ms@ swap - ;",
-"wait-btn ms@ swap - 0 led!",
-": level ( -- n ) 0 adc@ 820 / 1 swap lshift 1- ;"
+": echo  line-open  begin line@ swap 2/ swap line! key? until  line-close ;",
+"wait-btn ms@ swap - 0 led!"
 ]
 },
 {
@@ -761,7 +761,9 @@
 "(um/mod)",
 "(urem)"
 ],
-"examples": []
+"examples": [
+": echo  line-open  begin line@ swap 2/ swap line! key? until  line-close ;"
+]
 },
 {
 "name": "negate",
@@ -1560,9 +1562,9 @@
 ".("
 ],
 "examples": [
+": echo  line-open  begin line@ swap 2/ swap line! key? until  line-close ;",
 ": mirror begin btn@ led! key? until key drop 0 led! ;",
-"begin 0 led-toggle 1 led-toggle 300 ms key? until key drop 0 led! ;",
-": runner begin 4 0 do 1 i lshift led! delay loop key? until key drop 0 led! ;"
+"begin 0 led-toggle 1 led-toggle 300 ms key? until key drop 0 led! ;"
 ]
 },
 {
@@ -5735,8 +5737,8 @@
 ],
 "examples": [
 ": run-time ( -- ms ) ms@ pg-start begin pg-status 4 and until ms@ swap - ;",
-": mirror begin btn@ led! key? until key drop 0 led! ;",
-"begin 0 led-toggle 1 led-toggle 300 ms key? until key drop 0 led! ;"
+": echo  line-open  begin line@ swap 2/ swap line! key? until  line-close ;",
+": mirror begin btn@ led! key? until key drop 0 led! ;"
 ]
 },
 {
@@ -5761,8 +5763,8 @@
 ],
 "examples": [
 ": run-time ( -- ms ) ms@ pg-start begin pg-status 4 and until ms@ swap - ;",
-": mirror begin btn@ led! key? until key drop 0 led! ;",
-"begin 0 led-toggle 1 led-toggle 300 ms key? until key drop 0 led! ;"
+": echo  line-open  begin line@ swap 2/ swap line! key? until  line-close ;",
+": mirror begin btn@ led! key? until key drop 0 led! ;"
 ]
 },
 {
@@ -9605,6 +9607,302 @@
 "mode!",
 ">frames",
 "(run)"
+],
+"examples": []
+},
+{
+"name": "line-open",
+"stack": "( -- )",
+"text": "Take the line (unit 13) and empty both FIFOs.",
+"section": "5.27 Line in and line out (Pmod I2S2)",
+"area": "Line in and line out (Pmod I2S2)",
+"related": [
+"line-close",
+"line-rate!",
+"line-rate",
+"line?",
+"line@",
+"line!",
+"fline@",
+"fline!",
+".line",
+"ja-pg",
+"ja-line"
+],
+"examples": [
+": echo  line-open  begin line@ swap 2/ swap line! key? until  line-close ;"
+]
+},
+{
+"name": "line-close",
+"stack": "( -- )",
+"text": "Empty both FIFOs and let the line go.",
+"section": "5.27 Line in and line out (Pmod I2S2)",
+"area": "Line in and line out (Pmod I2S2)",
+"related": [
+"line-open",
+"line-rate!",
+"line-rate",
+"line?",
+"line@",
+"line!",
+"fline@",
+"fline!",
+".line",
+"ja-pg",
+"ja-line"
+],
+"examples": [
+": echo  line-open  begin line@ swap 2/ swap line! key? until  line-close ;"
+]
+},
+{
+"name": "line-rate!",
+"stack": "( n -- )",
+"text": "The rate: 0 for 48.828 kHz, otherwise 97.656 kHz. The converters restart (a few ms of silence).",
+"section": "5.27 Line in and line out (Pmod I2S2)",
+"area": "Line in and line out (Pmod I2S2)",
+"related": [
+"line-open",
+"line-close",
+"line-rate",
+"line?",
+"line@",
+"line!",
+"fline@",
+"fline!",
+".line",
+"ja-pg",
+"ja-line"
+],
+"examples": []
+},
+{
+"name": "line-rate",
+"stack": "( F: -- r )",
+"text": "The rate in Hz.",
+"section": "5.27 Line in and line out (Pmod I2S2)",
+"area": "Line in and line out (Pmod I2S2)",
+"related": [
+"line-open",
+"line-close",
+"line-rate!",
+"line?",
+"line@",
+"line!",
+"fline@",
+"fline!",
+".line",
+"ja-pg",
+"ja-line"
+],
+"examples": []
+},
+{
+"name": "line?",
+"stack": "( -- n )",
+"text": "The number of pairs in the input FIFO (0 … 64).",
+"section": "5.27 Line in and line out (Pmod I2S2)",
+"area": "Line in and line out (Pmod I2S2)",
+"related": [
+"line-open",
+"line-close",
+"line-rate!",
+"line-rate",
+"line@",
+"line!",
+"fline@",
+"fline!",
+".line",
+"ja-pg",
+"ja-line"
+],
+"examples": []
+},
+{
+"name": "line@",
+"stack": "( -- l r )",
+"text": "The oldest input pair, 24-bit samples; waits for one.",
+"section": "5.27 Line in and line out (Pmod I2S2)",
+"area": "Line in and line out (Pmod I2S2)",
+"related": [
+"line-open",
+"line-close",
+"line-rate!",
+"line-rate",
+"line?",
+"line!",
+"fline@",
+"fline!",
+".line",
+"ja-pg",
+"ja-line"
+],
+"examples": [
+": echo  line-open  begin line@ swap 2/ swap line! key? until  line-close ;"
+]
+},
+{
+"name": "line!",
+"stack": "( l r -- )",
+"text": "A pair into the output FIFO; waits while it is full.",
+"section": "5.27 Line in and line out (Pmod I2S2)",
+"area": "Line in and line out (Pmod I2S2)",
+"related": [
+"line-open",
+"line-close",
+"line-rate!",
+"line-rate",
+"line?",
+"line@",
+"fline@",
+"fline!",
+".line",
+"ja-pg",
+"ja-line"
+],
+"examples": [
+": echo  line-open  begin line@ swap 2/ swap line! key? until  line-close ;"
+]
+},
+{
+"name": "fline@",
+"stack": "( F: -- r-l r-r )",
+"text": "The oldest input pair as floats, −1 … +1.",
+"section": "5.27 Line in and line out (Pmod I2S2)",
+"area": "Line in and line out (Pmod I2S2)",
+"related": [
+"line-open",
+"line-close",
+"line-rate!",
+"line-rate",
+"line?",
+"line@",
+"line!",
+"fline!",
+".line",
+"ja-pg",
+"ja-line"
+],
+"examples": []
+},
+{
+"name": "fline!",
+"stack": "( F: r-l r-r -- )",
+"text": "A pair of floats into the output FIFO, clamped to −1 … +1.",
+"section": "5.27 Line in and line out (Pmod I2S2)",
+"area": "Line in and line out (Pmod I2S2)",
+"related": [
+"line-open",
+"line-close",
+"line-rate!",
+"line-rate",
+"line?",
+"line@",
+"line!",
+"fline@",
+".line",
+"ja-pg",
+"ja-line"
+],
+"examples": []
+},
+{
+"name": ".line",
+"stack": "( -- )",
+"text": "Show the rate, whether the codec runs, the FIFO levels, and the flags: *lost* (line in found the input FIFO full), *missing* (the D/A found the output FIFO empty), *dropped* (a patch slot write was refused).",
+"section": "5.27 Line in and line out (Pmod I2S2)",
+"area": "Line in and line out (Pmod I2S2)",
+"related": [
+"line-open",
+"line-close",
+"line-rate!",
+"line-rate",
+"line?",
+"line@",
+"line!",
+"fline@",
+"fline!",
+"ja-pg",
+"ja-line"
+],
+"examples": []
+},
+{
+"name": "ja-pg",
+"stack": "( -- )",
+"text": "Header JA to the pattern generator; the codec stops.",
+"section": "5.27 Line in and line out (Pmod I2S2)",
+"area": "Line in and line out (Pmod I2S2)",
+"related": [
+"line-open",
+"line-close",
+"line-rate!",
+"line-rate",
+"line?",
+"line@",
+"line!",
+"fline@",
+"fline!",
+".line",
+"ja-line"
+],
+"examples": []
+},
+{
+"name": "ja-line",
+"stack": "( -- )",
+"text": "Header JA back to the codec.",
+"section": "5.27 Line in and line out (Pmod I2S2)",
+"area": "Line in and line out (Pmod I2S2)",
+"related": [
+"line-open",
+"line-close",
+"line-rate!",
+"line-rate",
+"line?",
+"line@",
+"line!",
+"fline@",
+"fline!",
+".line",
+"ja-pg"
+],
+"examples": []
+},
+{
+"name": "line-ctl",
+"stack": "( n -- )",
+"text": "Write the codec's control register: bit 0 the rate, bit 1 empty the FIFOs and clear the flags.",
+"section": "5.27 Line in and line out (Pmod I2S2)",
+"area": "Line in and line out (Pmod I2S2)",
+"related": [
+"line-status",
+">line"
+],
+"examples": []
+},
+{
+"name": "line-status",
+"stack": "( -- x )",
+"text": "The codec's status: bit 0 the rate, 8 running, 15..9 input FIFO level, 22..16 output FIFO level, 24 lost, 25 missing, 26 dropped.",
+"section": "5.27 Line in and line out (Pmod I2S2)",
+"area": "Line in and line out (Pmod I2S2)",
+"related": [
+"line-ctl",
+">line"
+],
+"examples": []
+},
+{
+"name": ">line",
+"stack": "( -- n ) ( F: r -- )",
+"text": "A float as a 24-bit sample, clamped to −1 … +1.",
+"section": "5.27 Line in and line out (Pmod I2S2)",
+"area": "Line in and line out (Pmod I2S2)",
+"related": [
+"line-ctl",
+"line-status"
 ],
 "examples": []
 },

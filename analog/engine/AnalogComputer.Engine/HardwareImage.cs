@@ -103,7 +103,15 @@ public static class HardwareImage
     public const uint HybridVersion = 0x00030003;
     public const uint HybridFirmware = 0x00020000;
     public const int Stream = 0xF030;         // write: decimation (OP frames per sample, 0 off), empties the FIFO; read: [12:0] count, [31:16] lost
-    public const int StreamSample = 0xF031;   // read: the oldest sample, A [15:0], B [31:16], high word C, D
+    public const int StreamSample = 0xF031;
+
+    // FANAHCOM: the Pmod I2S2 on JA (design/pmod-i2s2.md), wrapper 3.4
+    public const uint LineVersion = 0x00030004;
+    public const int LineCodec = 0xF068;      // write: [0] rate, [1] empty the FIFOs; read: status
+    public const int LineInMap = 0xF069;      // + c (L, R): [7:0] slot, [8] on; read: [31:16] the latest sample
+    public const int LineOutMap = 0xF06B;     // + c (L, R): [7:0] the slot it plays, [8] on; read: [31:16] its code
+    public const int LineChannels = 2;
+    public static ulong LineWord(int slot, bool on) => (ulong)(uint)(slot & 0xFF) | (on ? 1UL << 8 : 0UL);   // read: the oldest sample, A [15:0], B [31:16], high word C, D
     public const int StreamFifo = 2048;
 
     /// <summary>Samples a second the IDE streams at most (four channels of 16 bits: 320 KB/s of the 400 KB/s at 4 Mbaud).</summary>

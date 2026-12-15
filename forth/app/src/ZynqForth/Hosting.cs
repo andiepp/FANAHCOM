@@ -14,8 +14,8 @@ namespace ZynqForth;
 /// </summary>
 public static class Hosting
 {
-    public static string PreferencesPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FANAHCOM", "forth-preferences.txt");
+    /// <summary>The window's preferences, in the host's folder (AppFolder.Path, which the host sets).</summary>
+    public static string PreferencesPath => Path.Combine(AppFolder.Path, "forth-preferences.txt");
 
     /// <summary>Opens the window on the host's transport and connects at once.</summary>
     public static Window Open(Func<IByteTransport> transport, string label) => Create(transport, label, show: true);

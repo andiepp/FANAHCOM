@@ -240,7 +240,7 @@ public partial class MainWindow : Window, IUserDialogs
 
             byte[] content = new byte[manual.Length];
             manual.ReadExactly(content);
-            string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ZYNQ-DualCore-FORTH32");
+            string folder = AppFolder.Path;
             Directory.CreateDirectory(folder);
             string path = Path.Combine(folder, "ZYNQ-DualCore-FORTH32 Manual.pdf");
             for (int n = 2; File.Exists(path) && !File.ReadAllBytes(path).AsSpan().SequenceEqual(content); n++)

@@ -26,6 +26,10 @@ public sealed record ElementType(ElementKind Kind, string Prefix, string Title, 
     // FANAHCOM (design 3.6): a value the Forth cores write
     public static ElementType Digital { get; } = new(ElementKind.Digital, "D", "Digital input", 0, []);
 
+    // FANAHCOM: the Pmod I2S2's stereo line in and line out (design/pmod-i2s2.md)
+    public static ElementType LineIn { get; } = new(ElementKind.LineIn, "LI", "Line in", 0, []);
+    public static ElementType LineOut { get; } = new(ElementKind.LineOut, "LO", "Line out", 0, [new("in", false)]);
+
     // the board support package (design 6.11), named as printed on the board
     public static ElementType Switch { get; } = new(ElementKind.Switch, "SW", "Switch", 0, []);
     public static ElementType Button { get; } = new(ElementKind.Button, "BTN", "Button", 0, []);
@@ -33,10 +37,10 @@ public sealed record ElementType(ElementKind Kind, string Prefix, string Title, 
     public static ElementType Lamp { get; } = new(ElementKind.Lamp, "LED", "LED", 0, [new("in", false)]);
 
     public static IReadOnlyList<ElementType> All { get; } =
-        [Integrator, Summer, Potentiometer, Multiplier, Function, Comparator, Reference, Input, Generator, Switch, Button, Led, Lamp, Digital];
+        [Integrator, Summer, Potentiometer, Multiplier, Function, Comparator, Reference, Input, Generator, Switch, Button, Led, Lamp, Digital, LineIn, LineOut];
 
-    /// <summary>Every element has an output but the LEDs.</summary>
-    public bool HasOutput => Kind is not (ElementKind.Led or ElementKind.Lamp);
+    /// <summary>Every element has an output but the LEDs and the line outputs.</summary>
+    public bool HasOutput => Kind is not (ElementKind.Led or ElementKind.Lamp or ElementKind.LineOut);
 
     public static ElementType Of(ElementKind kind) => All.First(t => t.Kind == kind);
 
@@ -56,6 +60,8 @@ public sealed record ElementType(ElementKind Kind, string Prefix, string Title, 
         ElementKind.Led => c.Leds,
         ElementKind.Lamp => c.Lamps,
         ElementKind.Digital => c.Digitals,
+        ElementKind.LineIn => c.LineIns,
+        ElementKind.LineOut => c.LineOuts,
         _ => int.MaxValue,
     };
 
@@ -249,7 +255,7 @@ public sealed class PanelDocument
     {
         var target = this[to];
         if (!this[from].Type.HasOutput)
-            throw new PatchException($"{from} is an LED: it has no output");
+            throw new PatchException(this[from].Kind == ElementKind.LineOut ? $"{from} is a line output: it has no output" : $"{from} is an LED: it has no output");
         var p = target.Type.Ports[target.Type.PortIndex(port)];
         if (!p.Weighted)
             weight = 1;

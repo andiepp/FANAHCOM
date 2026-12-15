@@ -39,8 +39,12 @@ module tb_engine;
     logic [1:0]  bresp, rresp;
     logic [1:0]  aud;                  // FANAHCOM
     logic [12:0] owners;
+    logic        ja_pg;                // FANAHCOM, Pmod I2S2: JA to the pattern generator
+    logic [6:0]  i2s_o;                // the codec's pins
+    logic        i2s_sd = 0;           // line out looped back to line in, as with the cable: SDIN taken at SCLK's
+    always @(posedge i2s_o[2]) i2s_sd <= i2s_o[3];   // rising edge, when the A/D puts out its bit
 
-    fanacom_top #(.DEBOUNCE(40), .REFRESH_BITS(12)) dut (
+    fanacom_top #(.DEBOUNCE(40), .REFRESH_BITS(12), .I2S_SETTLE(2)) dut (
         .s_axi_aclk(clk), .s_axi_aresetn(!rst),
         .s_axi_awaddr(awaddr), .s_axi_awprot(3'd0), .s_axi_awvalid(awvalid), .s_axi_awready(awready),
         .s_axi_wdata(wdata), .s_axi_wstrb(4'hF), .s_axi_wvalid(wvalid), .s_axi_wready(wready),
@@ -48,7 +52,8 @@ module tb_engine;
         .s_axi_araddr(araddr), .s_axi_arprot(3'd0), .s_axi_arvalid(arvalid), .s_axi_arready(arready),
         .s_axi_rdata(rdata), .s_axi_rresp(rresp), .s_axi_rvalid(rvalid), .s_axi_rready(1'b1),
         .led(led), .an_p(9'd0), .an_n(9'd0), .dac(dac), .cmp(cmp), .sw(sw), .btn(btn), .rgb(rgb),
-        .aud(aud), .owners(owners), .xb_req(), .xb_a(), .xb_d(), .xb_ack(1'b0),
+        .aud(aud), .owners(owners), .ja_pg(ja_pg), .i2s_o(i2s_o), .i2s_sdout(i2s_sd),
+        .xb_req(), .xb_a(), .xb_d(), .xb_ack(1'b0),
         .lk_req(1'b0), .lk_addr(16'd0), .lk_wdata(64'd0), .lk_we(1'b0), .lk_ack(), .lk_rdata());
 
     // AXI4-Lite transfers as the PS makes them; every task starts and ends 1 ns after a clock edge
@@ -518,9 +523,97 @@ module tb_engine;
             if (r[31:0] != 32'h1ABC || owners != 13'h1ABC) fail($sformatf("owner register %h, port %h", r[31:0], owners));
             push(16'hF060, 64'hFFFFFFFF);
             #1 read_one(16'hF060, r);
-            if (r[31:0] != 32'h1FFF) fail($sformatf("owner register %h, expected 1FFF", r[31:0]));
+            if (r[31:0] != 32'h3FFF || !ja_pg) fail($sformatf("owner register %h, expected 3FFF", r[31:0]));
             push(16'hF060, 64'd0);
             $display("%s %-45s mismatches %0d", errors == 0 ? "PASS" : "FAIL", "FANAHCOM: audio output, owner register", errors);
+            total_errors += errors;
+        end
+        // FANAHCOM, Pmod I2S2 (design/pmod-i2s2.md, T2): line out looped back to line in in logic. The FIFOs
+        // through 0xF06E and 0xF06D; a slot played on line out L, line in L written into another slot; R from
+        // the FIFO beside L from the patch; bit 13 of the owners stops the codec; the rate
+        begin
+            logic [63:0] r;
+            logic [63:0] got [0:15];
+            int n, hit, w;
+            errors = 0;
+            w = 0;
+            do begin repeat (1000) @(posedge clk); #1 read_one(16'hF068, r); w++; end while (!r[8] && w < 200);
+            if (!r[8] || r[0]) fail($sformatf("codec not running at rate 0: %h", r[31:0]));
+            push(16'hF068, 64'h2);                                  // empty the FIFOs
+            for (int k = 0; k < 8; k++)
+                push(16'hF06E, {24'(32'h10000 * k + 32'h0A5A5), 8'h00, 24'(32'h800001 + 32'h11111 * k), 8'h00});
+            #1 read_one(16'hF068, r);
+            if (r[22:16] > 8 || r[22:16] < 7) fail($sformatf("output FIFO level %h", r[31:0]));
+            repeat (12 * 4096) @(posedge clk);                      // 12 sample periods
+            #1 read_one(16'hF068, r);
+            if (r[22:16] != 0 || !r[25]) fail($sformatf("output FIFO not played out or no missing flag: %h", r[31:0]));
+            n = r[15:9];
+            hit = -1;
+            for (int k = 0; k < n; k++) begin
+                read_one(16'hF06D, r);
+                if (r[0] != 1'b1) fail($sformatf("input pair %0d without its bit 0: %h", k, r));
+                if (hit < 0 && r[31:8] == 24'h800001) hit = 0;
+                if (hit >= 0 && hit < 8) begin
+                    if (r[31:8] != 24'(32'h800001 + 32'h11111 * hit) || r[63:40] != 24'(32'h10000 * hit + 32'h0A5A5))
+                        fail($sformatf("looped pair %0d: %h", hit, r));
+                    hit++;
+                end
+            end
+            if (hit != 8) fail($sformatf("looped pairs found: %0d of 8", hit < 0 ? 0 : hit));
+            read_one(16'hF06D, r);
+            if (r != 0) fail($sformatf("empty input FIFO reads %h", r));
+            // the patch: slot +3 on line out L, line in L into slot +4; R from the FIFO
+            push(16'hF06B, {32'd0, 23'd0, 1'b1, 8'(slots + 3)});
+            push(16'hF069, {32'd0, 23'd0, 1'b1, 8'(slots + 4)});
+            push(16'(slots + 3), {32'd0, 32'h10000000});            // +0.25 MU
+            repeat (2 * 4096) @(posedge clk);                       // the box filter: a whole period of it
+            push(16'hF068, 64'h2);
+            for (int k = 0; k < 4; k++) push(16'hF06E, {24'h0BCDEF, 8'h00, 24'h777777, 8'h00});
+            repeat (8 * 4096) @(posedge clk);
+            #1 read_one(16'(slots + 4), r);
+            if (r[31:0] != 32'h10000000) fail($sformatf("line in L's slot %h, expected 10000000", r[31:0]));
+            read_one(16'hF069, r);
+            if (r[31:0] != {16'h2000, 7'd0, 1'b1, 8'(slots + 4)}) fail($sformatf("line in L register %h", r[31:0]));
+            read_one(16'hF06B, r);
+            if (r[31:0] != {16'h2000, 7'd0, 1'b1, 8'(slots + 3)}) fail($sformatf("line out L register %h", r[31:0]));
+            hit = 0;
+            n = 0;
+            read_one(16'hF068, r);
+            n = r[15:9];
+            for (int k = 0; k < n; k++) begin
+                read_one(16'hF06D, r);
+                if (r[63:40] == 24'h0BCDEF) begin
+                    hit++;
+                    if (r[31:8] != 24'h200000) fail($sformatf("L beside the FIFO's R: %h", r));
+                end
+            end
+            if (hit != 4) fail($sformatf("R from the FIFO beside L from the patch: %0d of 4", hit));
+            push(16'hF069, 64'd0);
+            push(16'hF06B, 64'd0);
+            // bit 13: JA to the pattern generator, the codec stops; back: it runs again
+            push(16'hF060, 64'h2000);
+            repeat (100) @(posedge clk);
+            #1 read_one(16'hF068, r);
+            if (r[8] || i2s_o != 0 || !ja_pg) fail($sformatf("codec with JA given away: %h, pins %b", r[31:0], i2s_o));
+            push(16'hF060, 64'd0);
+            push(16'hF068, 64'h1);                                  // rate 1
+            w = 0;
+            do begin repeat (1000) @(posedge clk); #1 read_one(16'hF068, r); w++; end while (!r[8] && w < 200);
+            if (!r[8] || !r[0]) fail($sformatf("codec not running at rate 1: %h", r[31:0]));
+            push(16'hF068, 64'h3);                                  // empty the FIFOs, keep rate 1
+            push(16'hF06E, {24'h123456, 8'h00, 24'h654321, 8'h00});
+            repeat (6 * 2048) @(posedge clk);
+            hit = 0;
+            #1 read_one(16'hF068, r);                               // off the edge, as every AXI read
+            n = r[15:9];
+            for (int k = 0; k < n; k++) begin
+                read_one(16'hF06D, r);
+                if (r[31:8] == 24'h654321 && r[63:40] == 24'h123456) hit++;
+                else if (r[63:1] != 0) $display("  rate 1: pair %0d of %0d: %h", k, n, r);
+            end
+            if (hit != 1) fail($sformatf("rate 1: looped pair found %0d times in %0d pairs", hit, n));
+            push(16'hF068, 64'h2);                                  // back to rate 0
+            $display("%s %-45s mismatches %0d", errors == 0 ? "PASS" : "FAIL", "FANAHCOM: Pmod I2S2 (T2)", errors);
             total_errors += errors;
         end
 `endif

@@ -28,6 +28,7 @@ public static class ExampleLibrary
         new("FANAHCOM: parameter sweep (damping of a step response)", HybridSweep),
         new("FANAHCOM: shooting method (pendulum to 135°)", HybridShooting),
         new("FANAHCOM: controlled plant (PI controller in Forth or Python)", HybridPlant),
+        new("FANAHCOM: line in through a 1 kHz filter (Pmod I2S2)", LineFilter),
     ];
 
     /// <summary>A small helper to write patches by hand: places elements on a grid and plugs cords.</summary>
@@ -545,6 +546,32 @@ public static class ExampleLibrary
         b.Cord("D0", "P1", "in").Cord("P1", "I1", "in1").Cord("I1", "P2", "in").Cord("P2", "I1", "in2")
          .Cord("I1", "P3", "in").Cord("P3", "I2", "in1").Cord("I2", "P4", "in").Cord("P4", "I2", "in2")
          .Scope("I2", "D0", "D1").Manual(10);
+        return b.Doc;
+    }
+
+    /// <summary>FANAHCOM with a Pmod I2S2: line in L through a first-order filter at 1 kHz, low-pass to LO0, high-pass to LO1.</summary>
+    public static PanelDocument LineFilter()
+    {
+        var b = new Builder("FANAHCOM: line in through a 1 kHz filter",
+            "The Pmod I2S2 on JA: line in L (LI0) through a first-order filter with its corner at 1 kHz, the low-pass " +
+            "to line out L (LO0), the high-pass to line out R (LO1).\n" +
+            "I1 gives −y with ẏ = ω·(x − y), ω = 2π·1 kHz: k0 = 1000, both inputs of weight 10 through P1 = P2 = 0.6283. " +
+            "S1 = y is the low-pass, S2 = y − x and S3 = x − y the high-pass. The filter runs at the engine's frame rate, " +
+            "a million steps a second, far above the codec's 48.8 kHz. In SIM, LI0 is a constant set by hand: " +
+            "the low-pass settles to it, the high-pass to 0.");
+        b.Place("LI0", ElementKind.LineIn, 0, 1, e => e.Setting = 0.5);
+        b.Pot("P1", 1, 1, 0.6283, "ω/10⁴");
+        b.Int("I1", 2, 1, 1000);
+        b.Pot("P2", 2, 2.4, 0.6283, "ω/10⁴");
+        b.Sum("S1", 3, 1);
+        b.Place("LO0", ElementKind.LineOut, 4, 1);
+        b.Sum("S2", 3, 3);
+        b.Sum("S3", 4, 3);
+        b.Place("LO1", ElementKind.LineOut, 5, 3);
+        b.Cord("LI0", "P1", "in").Cord("P1", "I1", "in1", 10).Cord("I1", "P2", "in").Cord("P2", "I1", "in2", 10)
+         .Cord("I1", "S1", "in1").Cord("S1", "LO0", "in")
+         .Cord("LI0", "S2", "in1").Cord("I1", "S2", "in2").Cord("S2", "S3", "in1").Cord("S3", "LO1", "in")
+         .Scope("LI0", "S1", "S3").Run(0.01, 0.01);
         return b.Doc;
     }
 }

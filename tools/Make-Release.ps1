@@ -55,10 +55,11 @@ $board = New-Item -ItemType Directory (Join-Path $out 'board')
 Copy-Item (Join-Path $boot 'BOOT.bin'), (Join-Path $boot 'fsbl.elf'), (Join-Path $root 'hybrid\sw\program_flash.ps1') $board
 $hash = (Get-FileHash (Join-Path $boot 'BOOT.bin') -Algorithm SHA256).Hash
 @"
-FANAHCOM $version for the Digilent Arty Z7-20: firmware 2.0
+FANAHCOM $version for the Digilent Arty Z7-20: firmware 2.1
 
 BOOT.bin holds the FPGA design (the analog machine, two HF32 Forth cores, the hybrid link)
-and the ARM program. To write it into the board's QSPI flash:
+and the ARM program. Line in and line out need a Digilent Pmod I2S2 on header JA (jumper JP1 in
+SLV). To write it into the board's QSPI flash:
 
 1. Jumper JP4 on JTAG, the PROG/UART USB port connected, the board switched on.
 2. PowerShell in this folder: .\program_flash.ps1

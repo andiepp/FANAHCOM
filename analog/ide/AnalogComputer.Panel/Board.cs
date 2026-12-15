@@ -166,7 +166,7 @@ public sealed class Board : IMachine
     {
         if (link.Info is not { CanStorePatch: true })
             throw new BoardException("the board's firmware keeps no startup patch (firmware 1.1 does)");
-        var (writes, error) = StartupPatch.Build(doc, runMode, run, requested, BoardSupport);
+        var (writes, error) = StartupPatch.Build(doc, runMode, run, requested, BoardSupport, Line);
         if (writes is null)
             throw new BoardException(error ?? "the patch does not build");
         link.StoreStartupPatch(writes);
@@ -199,6 +199,9 @@ public sealed class Board : IMachine
 
     /// <summary>FANAHCOM: the Forth cores write the digital inputs and digital potentiometers (design 3.6).</summary>
     public bool Hybrid => link.Info is { IsHybrid: true };
+
+    /// <summary>FANAHCOM: the board's image has the Pmod I2S2 codec (design/pmod-i2s2.md).</summary>
+    public bool Line => link.Info is { IsHybrid: true } i && i.WrapperVersion >= H.LineVersion;
     public Snapshot? Latest => latest;
     public string? Error { get; private set; }
     public Table? Table { get; private set; }
@@ -221,6 +224,7 @@ public sealed class Board : IMachine
         var inputs = doc.Elements.Where(e => e.Kind == ElementKind.Input).Select(e => (e.Name, e.Setting)).ToArray();
         var digitals = doc.Elements.Where(e => e.Kind == ElementKind.Digital).Select(e => (e.Name, e.Setting)).ToArray();
         var digitalPots = doc.Elements.Where(e => e.Kind == ElementKind.Potentiometer && e.Digital).Select(e => e.Name).ToHashSet();
+        var lineIns = doc.Elements.Where(e => e.Kind == ElementKind.LineIn).Select(e => (e.Name, e.Setting)).ToArray();
         var names = NameTable.Snapshot(doc);
         // the board support package: switches and buttons by their wrapper index, LED colours and their sources
         var keys = doc.Elements.Where(e => Panel.BoardSupport.IsKey(e.Kind))
@@ -235,6 +239,7 @@ public sealed class Board : IMachine
         }
         var old = Table;
         Table = table;
+        var lineMaps = Panel.BoardSupport.LineWrites(doc, table);
         commands.Enqueue(() =>
         {
             haltOnOverload = halt;
@@ -312,6 +317,14 @@ public sealed class Board : IMachine
                 foreach (var key in keys)      // an older board image: the IDE's switches, as in SIM
                     if (table.HasSlot(key.Name))
                         writes.Add(new(H.Value + table.SlotOf(key.Name), (ulong)table.Formats.ToValue(key.Value) & 0xFFFF_FFFF));
+            // FANAHCOM: the Pmod I2S2 writes line in into its slots and plays line out's sources; a line
+            // output without a cord is left to the Forth cores (design/pmod-i2s2.md)
+            if (Line)
+                writes.AddRange(lineMaps);
+            else
+                foreach (var (name, value) in lineIns)    // an image without the codec: the panel's values, as in SIM
+                    if (table.HasSlot(name))
+                        writes.Add(new(H.Value + table.SlotOf(name), (ulong)table.Formats.ToValue(Math.Clamp(value, -1, 1)) & 0xFFFF_FFFF));
             // a channel that is off reads a slot no element writes, kept at 0 (its output stays at 1.65 V)
             zeroSlot = table.SlotNames.Length < profile.MaxSlots ? profile.ZeroSlot : 0;
             writes.Add(new(H.Value + zeroSlot, 0));

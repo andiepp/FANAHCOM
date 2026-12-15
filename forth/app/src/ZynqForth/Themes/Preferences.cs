@@ -18,8 +18,7 @@ public sealed class Preferences
         this.values = values;
     }
 
-    public static string DefaultPath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ZYNQ-DualCore-FORTH32", "preferences.txt");
+    public static string DefaultPath => Path.Combine(AppFolder.Path, "preferences.txt");
 
     public string? this[string key]
     {

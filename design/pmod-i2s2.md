@@ -1,7 +1,8 @@
 # FANAHCOM — stereo line in and line out with the Pmod I2S2
 
-**Design draft, 2026-12-14. Not approved: for the user's decisions D7 … D12 (section 11). No code
-has been changed for it.**
+**Design, 2026-12-14. Approved: the user decided D7 … D10 as proposed and started the work
+("start the Pmod I2S2 support", after release 1.0); D11 taken as proposed (section 11). Built and
+tested on the board 2026-12-14 (section 12); D8 changed by the user for the double rate.**
 
 Dr. Andreas Eppinger
 
@@ -71,16 +72,23 @@ the XADC inputs and the shield DACs stay the right path.
 
 | Signal | Divider from 200 MHz | Frequency | Ratio |
 |---|---|---|---|
-| MCLK (both chips) | 16 | 12.5 MHz | |
+| MCLK, normal rate | 16 | 12.5 MHz | |
 | LRCK, normal rate | 4096 | **48.828125 kHz** | MCLK/LRCK = 256: single speed for both chips |
 | SCLK, normal rate | 64 | 3.125 MHz | 64 × Fs |
-| LRCK, double rate | 2048 | **97.65625 kHz** | MCLK/LRCK = 128: double speed for both chips |
+| MCLK, double rate | 8 | 25 MHz | |
+| LRCK, double rate | 2048 | **97.65625 kHz** | MCLK/LRCK = 256: double speed for both chips |
 | SCLK, double rate | 32 | 6.25 MHz | 64 × Fs |
 
-Both ratios are in Digilent's tables for both chips (the CS5343 as a slave: 256× single speed,
-128× double speed; the CS4344: 256× at up to 54 kHz, 128× at 88.2 … 96 kHz). The CS4344 is given
-SCLK, so its internal SCLK mode is not used. MCLK stays the same at both rates; only LRCK and
-SCLK change. 97.66 kHz is 1.7 % above 96 kHz and below the CS5343's 108 kHz.
+256× is in both datasheets' tables at both speeds (the CS5343 as a slave, DS687: 256× single
+speed at 4 … 54 kHz and double speed at 86 … 108 kHz; the CS4344, DS613: 256× double speed at
+96 kHz with 24.576 MHz). The CS4344 is given SCLK, so its internal SCLK mode is not used.
+97.66 kHz is 1.7 % above 96 kHz and below the CS5343's 108 kHz.
+
+*As built:* the design first kept MCLK at 12.5 MHz at both rates (128× at the double rate). On the
+board the double rate's loopback came back at exactly half the level; the cause turned out to be
+the A/D's sampling point (section 7), but 128× is not a 24-bit ratio of the CS4344 in its tables,
+so the double rate now uses 25 MHz (÷8): MCLK/LRCK = 256 at both rates, still without a new
+clock.
 
 Why this way:
 
@@ -251,8 +259,14 @@ The risks, and what is planned against them:
 - **the pins**: MCLK, LRCK, SCLK and SDIN come from flip-flops in the I/O blocks (`IOB TRUE`);
   their skew (well under 1 ns) is nothing against SCLK's half period (160 ns, 80 ns at double
   rate), so the pins get false paths like the other slow pins. SDOUT is synchronised by two
-  flip-flops and sampled late in SCLK's low phase, 80 ns (40 ns) after the falling edge; the
-  CS5343's delay from SCLK to SDOUT plus the buffer must stay below that *(Cirrus)*.
+  flip-flops. *As built:* the CS5343 changes SDOUT shortly after SCLK's **rising** edge (DS687:
+  valid from 10 ns before to at least 40 ns after it; measured on the board: between 20 and 70 ns
+  at the pins, with the buffer and the board's delays). The codec takes each bit 45 ns after the
+  next falling edge at the pin, the middle between two changes at both rates; the bit of SCLK
+  cycle p is read in cycle p + 1. T1 passes for an A/D delay of 20 … 100 ns. The first build
+  sampled 80 ns (normal) and 40 ns (double rate) after the rising edge: right at the normal rate,
+  inside the change at the double rate, where the loopback came back at half the level (one bit
+  early); a second try at 20 ns after the rising edge read one bit early at both rates.
 
 **Glue and the pattern generator.** The pattern generator drives its pins through tristates that
 synthesis carries through the hierarchy to the pads (`patgen.v`: `pins[g] = pin_t[g] ? 1'bz : …`).
@@ -335,12 +349,36 @@ package can follow with `b.line_in` / `b.line_out` in stage 5.
 
 | # | Question | Proposed |
 |---|---|---|
-| D7 | Who uses the module: both sides, only the analog machine, or only the Forth cores? | **Both** (section 4): line in read by both, each line output the patch's while it has the element, otherwise Forth's |
-| D8 | Clock and sample rates | **12.5 MHz MCLK by ÷16 from 200 MHz: 48.828 kHz and 97.656 kHz** (3.1), no new clock. Alternative: an MMCM for exact 48/96 kHz or 44.1/88.2 kHz (3.2) |
-| D9 | Header JA: the codec's, the pattern generator's, or switchable? | **Switchable by bit 13 of 0xF060, the codec after reset** (the module stays plugged in). Alternatives: JA always the codec's (the pattern generator keeps 8 channels on JB), or the pattern generator after reset |
-| D10 | How the Forth cores reach the module | **Through the hybrid link** (0xF068 … 0xF06E, lock 7), no new Forth hardware. Alternative: own registers in the Forth system at `$1002E0`… (free) with a clock crossing: faster, no lock 7, more RTL in `forth_system.v` |
-| D11 | Line out from the patch: averaged over the sample period, or the last value? | **Averaged** (a box filter, 5.1): fewer aliases from the 1 MHz frames |
-| D12 | When | **A stage of its own after stage 4** (section 10) |
+| D7 | Who uses the module: both sides, only the analog machine, or only the Forth cores? | **decided by the user 2026-12-14: both** (section 4): line in read by both, each line output the patch's while it has the element, otherwise Forth's |
+| D8 | Clock and sample rates | **decided by the user 2026-12-14: 12.5 MHz MCLK by ÷16 from 200 MHz: 48.828 kHz and 97.656 kHz** (3.1), no new clock; **changed by the user 2026-12-14: 25 MHz (÷8) at the double rate**, MCLK/LRCK = 256 at both rates. Alternative: an MMCM for exact 48/96 kHz or 44.1/88.2 kHz (3.2) |
+| D9 | Header JA: the codec's, the pattern generator's, or switchable? | **decided by the user 2026-12-14: switchable by bit 13 of 0xF060, the codec after reset** (the module stays plugged in). Alternatives: JA always the codec's (the pattern generator keeps 8 channels on JB), or the pattern generator after reset |
+| D10 | How the Forth cores reach the module | **decided by the user 2026-12-14: through the hybrid link** (0xF068 … 0xF06E, lock 7), no new Forth hardware. Alternative: own registers in the Forth system at `$1002E0`… (free) with a clock crossing: faster, no lock 7, more RTL in `forth_system.v` |
+| D11 | Line out from the patch: averaged over the sample period, or the last value? | **taken as proposed 2026-12-14: averaged** (a box filter, 5.1): fewer aliases from the 1 MHz frames |
+| D12 | When | **started 2026-12-14, after release 1.0** (the order of section 10) |
 
 The user's check before any of it: **JP1 in SLV**, and no `pg-enable` of JA's channels while the
 module is plugged in (T0).
+
+## 12. As built and tested (2026-12-14)
+
+Firmware 2.1, wrapper version 3.4 (`0x00030004`), IDE elements `LI0`/`LI1` and `LO0`/`LO1` (Arty
+only). Timing at 200 MHz met (WNS +0.082 ns), 132 of 140 block RAMs. Simulation: T1 (TD 20 … 100
+ns), T2 (19 files, 0 mismatches), T3 pass; the Forth suites and the IDE's tests unchanged and
+passing.
+
+Board tests with the loopback cable (module with JP1 in SLV on JA, line out to line in):
+
+| Test | 48.828 kHz | 97.656 kHz |
+|---|---|---|
+| T4 rate (pairs in 10 s) | 488,296 … 488,328 (one run right after power-up: 483,359) | 976,657 |
+| T5 silence | mean ≈ 0, −86.5 dBFS on both channels | −74.9 dBFS (after 3 s; the first second after a rate change still carries the A/D's high-pass settling) |
+| T6 loop gain | 1.128 (+1.0 dB) | as at 48.828 kHz (patch and FIFO paths 0.287 … 0.295 for 0.25 sent) |
+| T6 crosstalk, H2, H3 | −65 dB, −72 dB, −90 dB | Forth's player cannot keep the FIFO filled at the double rate: not measured |
+| T6 latency (click) | 23 … 24 samples (0.48 ms) | 18 samples (0.18 ms) |
+| T8 line in into the patch | `LI0` 0.288 for the patch's 0.25 | 0.282 |
+| T9 owners | the patch plays L, Forth plays R at once; `ja-pg` stops the codec, `ja-line` restarts it | |
+
+The loop gain of 1.13 is the ratio of the D/A's and the A/D's full scales (DS613: 0.65 × VA;
+DS687: 0.567 × VA): a full-scale line out clips the line in. T7 (frequency sweep) and T10
+(endurance with the IDE streaming) are not done yet. The peaks the engine reports for `LI0` and
+`LI1` stay 0: it keeps peaks for computing elements only.

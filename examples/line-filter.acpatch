@@ -1,0 +1,212 @@
+{
+  "format": "fpga-analog-computer-patch",
+  "version": 1,
+  "title": "FANAHCOM: line in through a 1 kHz filter",
+  "description": "The Pmod I2S2 on JA: line in L (LI0) through a first-order filter with its corner at 1 kHz, the low-pass to line out L (LO0), the high-pass to line out R (LO1).\nI1 gives −y with ẏ = ω·(x − y), ω = 2π·1 kHz: k0 = 1000, both inputs of weight 10 through P1 = P2 = 0.6283. S1 = y is the low-pass, S2 = y − x and S3 = x − y the high-pass. The filter runs at the engine's frame rate, a million steps a second, far above the codec's 48.8 kHz. In SIM, LI0 is a constant set by hand: the low-pass settles to it, the high-pass to 0.",
+  "elements": [
+    {
+      "name": "LI0",
+      "kind": "LineIn",
+      "x": 40,
+      "y": 130,
+      "setting": 0.5
+    },
+    {
+      "name": "P1",
+      "kind": "Potentiometer",
+      "x": 160,
+      "y": 130,
+      "setting": 0.6283,
+      "label": "ω/10⁴"
+    },
+    {
+      "name": "I1",
+      "kind": "Integrator",
+      "x": 280,
+      "y": 130,
+      "timeScale": 1000
+    },
+    {
+      "name": "P2",
+      "kind": "Potentiometer",
+      "x": 280,
+      "y": 256,
+      "setting": 0.6283,
+      "label": "ω/10⁴"
+    },
+    {
+      "name": "S1",
+      "kind": "Summer",
+      "x": 400,
+      "y": 130
+    },
+    {
+      "name": "LO0",
+      "kind": "LineOut",
+      "x": 520,
+      "y": 130
+    },
+    {
+      "name": "S2",
+      "kind": "Summer",
+      "x": 400,
+      "y": 310
+    },
+    {
+      "name": "S3",
+      "kind": "Summer",
+      "x": 520,
+      "y": 310
+    },
+    {
+      "name": "LO1",
+      "kind": "LineOut",
+      "x": 640,
+      "y": 310
+    }
+  ],
+  "wires": [
+    {
+      "from": "LI0",
+      "to": "P1",
+      "port": "in",
+      "weight": 1
+    },
+    {
+      "from": "P1",
+      "to": "I1",
+      "port": "in1",
+      "weight": 10
+    },
+    {
+      "from": "I1",
+      "to": "P2",
+      "port": "in",
+      "weight": 1
+    },
+    {
+      "from": "P2",
+      "to": "I1",
+      "port": "in2",
+      "weight": 10
+    },
+    {
+      "from": "I1",
+      "to": "S1",
+      "port": "in1",
+      "weight": 1
+    },
+    {
+      "from": "S1",
+      "to": "LO0",
+      "port": "in",
+      "weight": 1
+    },
+    {
+      "from": "LI0",
+      "to": "S2",
+      "port": "in1",
+      "weight": 1
+    },
+    {
+      "from": "I1",
+      "to": "S2",
+      "port": "in2",
+      "weight": 1
+    },
+    {
+      "from": "S2",
+      "to": "S3",
+      "port": "in1",
+      "weight": 1
+    },
+    {
+      "from": "S3",
+      "to": "LO1",
+      "port": "in",
+      "weight": 1
+    }
+  ],
+  "scope": {
+    "channels": [
+      "LI0",
+      "S1",
+      "S3",
+      null
+    ],
+    "display": "Time",
+    "xChannel": 0,
+    "yChannel": 1,
+    "window": 0
+  },
+  "run": {
+    "icSeconds": 0.01,
+    "opSeconds": 0.01,
+    "mode": "Repetitive",
+    "haltOnOverload": false,
+    "timeScale": 1
+  },
+  "rack": [
+    {
+      "type": "integrator",
+      "row": 0,
+      "at": 0,
+      "elements": [
+        "I1"
+      ]
+    },
+    {
+      "type": "summer",
+      "row": 0,
+      "at": 1,
+      "elements": [
+        "S1"
+      ]
+    },
+    {
+      "type": "summer",
+      "row": 0,
+      "at": 2,
+      "elements": [
+        "S2"
+      ]
+    },
+    {
+      "type": "summer",
+      "row": 0,
+      "at": 3,
+      "elements": [
+        "S3"
+      ]
+    },
+    {
+      "type": "pots4",
+      "row": 0,
+      "at": 4,
+      "elements": [
+        "P1",
+        "P2",
+        "P3",
+        "P4"
+      ]
+    },
+    {
+      "type": "linein",
+      "row": 0,
+      "at": 6,
+      "elements": [
+        "LI0",
+        "LI1"
+      ]
+    },
+    {
+      "type": "lineout",
+      "row": 0,
+      "at": 8,
+      "elements": [
+        "LO0",
+        "LO1"
+      ]
+    }
+  ]
+}

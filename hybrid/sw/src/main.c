@@ -44,7 +44,7 @@
 #include "analog.h"
 
 #define FIRMWARE_NAME       "fanahcom"
-#define FIRMWARE_VERSION    "2.0"           /* analog.h: ANALOG_FIRMWARE */
+#define FIRMWARE_VERSION    "2.1"           /* analog.h: ANALOG_FIRMWARE */
 #define PROTOCOL_VERSION    3               /* 3: two cores; 2: 32-bit cells and the float stack */
 #define MAX_CORES           2
 

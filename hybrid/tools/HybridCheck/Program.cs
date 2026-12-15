@@ -69,7 +69,8 @@ if (args[0] == "--examples")
 {
     // FANAHCOM's example patches (the IDE's library) as files beside their Forth and Python programs
     foreach (var (file, build) in new (string, Func<PanelDocument>)[]
-             { ("sweep", ExampleLibrary.HybridSweep), ("shooting", ExampleLibrary.HybridShooting), ("plant", ExampleLibrary.HybridPlant) })
+             { ("sweep", ExampleLibrary.HybridSweep), ("shooting", ExampleLibrary.HybridShooting), ("plant", ExampleLibrary.HybridPlant),
+               ("line-filter", ExampleLibrary.LineFilter) })
     {
         var d = build();
         RackPlan.Complete(d);

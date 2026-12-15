@@ -17,10 +17,19 @@ class FanahcomError(Exception):
     """A request the machine refused, or a connection that failed."""
 
 
-def info_file():
-    """Where a running IDE publishes its connection (the user's own folder)."""
-    base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".local", "share")
-    return os.path.join(base, "FANAHCOM", "script-server.json")
+def info_files():
+    """Where a running IDE publishes its connection: its data folder beside FANAHCOM.exe. The IDE
+    named by FANAHCOM_IDE first, then the IDE this package is the copy of (its python folder), then
+    the user's local application data (an IDE whose own folder cannot be written)."""
+    folders = []
+    ide = os.environ.get("FANAHCOM_IDE")
+    if ide:
+        folders.append(os.path.dirname(os.path.abspath(ide)))
+    folders.append(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    local = os.environ.get("LOCALAPPDATA")
+    if local:
+        folders.append(os.path.join(local, "FANAHCOM"))
+    return [os.path.join(f, "script-server.json") for f in folders]
 
 
 def _alive(pid):
@@ -44,12 +53,15 @@ def _alive(pid):
 
 def read_ide_info():
     """The running IDE's connection, or None."""
-    try:
-        with open(info_file(), encoding="utf-8") as f:
-            info = json.load(f)
-    except (OSError, ValueError):
-        return None
-    return info if _alive(info.get("pid")) else None
+    for name in info_files():
+        try:
+            with open(name, encoding="utf-8") as f:
+                info = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if _alive(info.get("pid")):
+            return info
+    return None
 
 
 class Link:

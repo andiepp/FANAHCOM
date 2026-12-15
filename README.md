@@ -10,6 +10,8 @@ paired an analog machine with a digital one:
 - **the digital computer**: two 32-bit Forth cores with floating point (HF32, 50 MHz)
   in the same FPGA, with a *hybrid link* into the engine: a Forth program sets digital
   inputs and potentiometers, starts runs and reads values between two frames;
+- **stereo line in and line out** with a Digilent Pmod I2S2 on header JA (24 bit, 48.828 or
+  97.656 kHz): patch elements for the analog machine, sample words for the Forth cores;
 - **on the PC**: the IDE with its Forth window and a Python window, and the package
   `fanahcom` for Python scripts, notebooks and numpy.
 
@@ -39,10 +41,14 @@ The [releases page](https://github.com/andiepp/FANAHCOM/releases) has:
   own .NET runtime), with the Python package, the examples and the manuals;
 - **FANAHCOM-Manual-1.0.pdf**: the user manual.
 
+Line in and line out (firmware 2.1) came after release 1.0: until the next release, build them
+from the sources.
+
 ## Examples
 
 `examples/` has three problems, each as a patch with a Forth program and a Python script that
-do the same (manual, section 7):
+do the same (manual, section 7), and `line-filter.acpatch`, line in through a 1 kHz filter
+to line out:
 
 | Example | Forth | Python | Result on the board |
 |---|---|---|---|
@@ -56,10 +62,10 @@ do the same (manual, section 7):
 |---|---|
 | `analog` | the analog machine and the IDE, from FANACOM 1.3.1: engine library and tests, IDE, FPGA engine, the IDE's manual |
 | `forth` | the Forth cores, the kernel, the Forth app (the IDE's Forth window) and its manual, from ZYNQ-DualCore-FORTH32 4.2.1 |
-| `hybrid` | what joins them: the FPGA top level and pins, the ARM firmware, the hybrid link's tests, tools |
+| `hybrid` | what joins them: the FPGA top level and pins, the ARM firmware, the hybrid link's tests, tools, the board tests of line in and out (`hybrid/board`) |
 | `python` | the package `fanahcom` and its tests |
-| `examples` | the three examples |
-| `design` | the design and its decisions |
+| `examples` | the examples |
+| `design` | the design and its decisions (`design.md`; line in and out: `pmod-i2s2.md`) |
 | `docs` | the user manual |
 
 ## Building
@@ -85,9 +91,10 @@ From the repository's folder, with the tools on the PATH (or their folders given
 | Engine and IDE logic | `dotnet test analog/engine/AnalogComputer.Engine.Tests`, `dotnet test analog/ide/AnalogComputer.Panel.Tests`, `FANAHCOM.exe --selftest result.txt` |
 | Firmware parts on the PC | `.\hybrid\sw\test\run_tests.ps1` |
 | The hybrid link and the Forth words against the engine's RTL | `.\hybrid\sim\run_link_test.ps1` and `-Test names` (Vivado's simulator, about 15 minutes each) |
+| Line in and out | `.\analog\fpga\sim\run_i2s2.ps1` (the codec block against a model of the chips), `.\hybrid\sim\run_line_test.ps1` (Forth's samples through the whole design, looped back) |
 | The Forth cores | `forth/sim/run_regress.ps1`, `run_dual.ps1`, `run_periph.ps1` (RTL against the instruction set simulator) |
 | The Python package | `python -m unittest discover -s python/tests` (on the SIM; with `FANAHCOM_TEST_PORT` set to the board's serial port also on the board) |
-| On the board | `dotnet run --project hybrid/tools/HybridCheck -- <port>` (the machine's Forth words through the IDE's own board code), `-- --forth <port> <patch> <program.fs>` (a Forth program) |
+| On the board | `dotnet run --project hybrid/tools/HybridCheck -- <port>` (the machine's Forth words through the IDE's own board code), `-- --forth <port> <patch> <program.fs>` (a Forth program; `hybrid/board` has the line in and out tests, with a cable from line out to line in) |
 
 ## Licence
 

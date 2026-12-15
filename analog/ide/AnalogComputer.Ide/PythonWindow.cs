@@ -29,8 +29,7 @@ public sealed class PythonWindow : Window
         "# print(b.value[\"I1\"], b.overload)\n" +
         "# x = r.capture[\"I1\"]              # a scope channel as a numpy array\n";
 
-    private static string PreferencesFile => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FANAHCOM", "python-preferences.txt");
+    private static string PreferencesFile => AnalogComputer.Panel.DataFolder.File("python-preferences.txt");
 
     private readonly int port;
     private readonly string token;

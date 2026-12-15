@@ -3,7 +3,7 @@
 #define ANALOG_H
 #include <stdint.h>
 
-#define ANALOG_FIRMWARE  0x00020000u     /* 2.0: FANAHCOM, as FANACOM's hello reports it */
+#define ANALOG_FIRMWARE  0x00020001u     /* 2.1: FANAHCOM with the Pmod I2S2 words; 2.0: release 1.0 */
 
 /* the port's output for an answer: the whole message, never split by Forth's bytes (main.c) */
 void port_message(const uint8_t *m, uint32_t n);

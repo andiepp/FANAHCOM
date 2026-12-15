@@ -18,7 +18,7 @@ public class ExampleTests
         Assert.True(error is null, error);
         var e = new Engine(table!);
         // the inputs and the board's switches and buttons as SIM sets them
-        foreach (var i in doc.Elements.Where(x => x.Kind is ElementKind.Input or ElementKind.Digital))
+        foreach (var i in doc.Elements.Where(x => x.Kind is ElementKind.Input or ElementKind.Digital or ElementKind.LineIn))
             e.SetInput(i.Name, i.Setting);
         foreach (var (name, value) in BoardSupport.KeyValues(doc))
             e.SetInput(name, value);
@@ -37,7 +37,7 @@ public class ExampleTests
         e.Step((long)(doc.Run.OpSeconds * 1e6));
         Assert.True(!e.AnyOverload, $"overload: {string.Join(", ", e.OverloadedElements)}");
         // a channel the machine computes (an input's value is set, the engine keeps no peak of it)
-        foreach (var name in doc.Scope.Channels.Where(c => c is not null && doc.Find(c)?.Kind is not (ElementKind.Input or ElementKind.Digital)))
+        foreach (var name in doc.Scope.Channels.Where(c => c is not null && doc.Find(c)?.Kind is not (ElementKind.Input or ElementKind.Digital or ElementKind.LineIn)))
             Assert.InRange(e.Peak(name!), 0.05, 1.0);
         foreach (var i in doc.Elements.Where(x => x.Kind == ElementKind.Integrator))
             Assert.True(e.Peak(i.Name) <= 0.95, $"{i.Name} peak {e.Peak(i.Name):0.000}");

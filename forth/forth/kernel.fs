@@ -997,6 +997,37 @@ variable run-end
   entry 5 (kind) 12 + @ dup 0< if drop ."  comparator without a pin" cr abort then
   $F010 + engine@ drop $10000 and 0<> ;
 
+\ FANAHCOM (design/pmod-i2s2.md): the Pmod I2S2 on JA, line in and line out
+\ through the analog machine's codec: $F068 control and status, $F06D the
+\ oldest input pair, $F06E an output pair (24 bits in [31:8], L low, R high).
+\ Unit 13 is the line: one core reads and writes it.
+: line-ctl ( n -- ) 0 $F068 engine! ;
+: line-status ( -- x ) $F068 engine@ drop ;
+: line-open ( -- ) 13 (unit) line-status 1 and 2 or line-ctl ;
+: line-close ( -- ) 13 (unit) line-status 1 and 2 or line-ctl 13 unit-free ;
+: line-rate! ( n -- ) 0<> 1 and line-ctl ;
+: line-rate ( F: -- hz )
+  200000000e line-status 1 and if 2048e else 4096e then f/ ;
+: line? ( -- n ) line-status 9 rshift $7F and ;
+: line@ ( -- l r )
+  begin $F06D engine@ over 1 and 0= while 2drop repeat
+  swap 8 arshift swap 8 arshift ;
+: line! ( l r -- )
+  begin line-status 16 rshift $7F and 64 < until
+  8 lshift swap 8 lshift swap $F06E engine! ;
+: fline@ ( F: -- l r )
+  line@ swap s>f 1.1920928955078125e-07 f* s>f 1.1920928955078125e-07 f* ;
+: >line ( F: r -- ) ( -- n ) -1e fmax 1e fmin 8388607e f* fround f>s ;
+: fline! ( F: l r -- ) fswap >line >line line! ;
+: .line ( -- )
+  line-status ." rate " dup 1 and if ." 97.656" else ." 48.828" then
+  ."  kHz" dup 256 and if ."  running" else ."  stopped" then
+  ."  in " dup 9 rshift $7F and . ." out " dup 16 rshift $7F and .
+  dup $1000000 and if ." lost " then dup $2000000 and if ." missing " then
+  $4000000 and if ." dropped " then cr ;
+: ja-pg ( -- ) $F060 engine@ drop $2000 or 0 $F060 engine! ;
+: ja-line ( -- ) $F060 engine@ drop $2000 invert and 0 $F060 engine! ;
+
 \ SNAP copies the data stack into SSNAP and the float stack into FSSNAP (bottom
 \ first) before each line, for the app's stack views. SDEPTH is -1 while the
 \ copies are in progress.

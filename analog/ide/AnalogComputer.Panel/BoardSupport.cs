@@ -65,4 +65,22 @@ public static class BoardSupport
     }
 
     public static List<HardwareWrite> MapWrites(PanelDocument doc, Table table) => MapWrites(doc, table, BoardProfile.ArtyZ7);
+
+    /// <summary>
+    /// FANAHCOM: the Pmod I2S2's maps for a patch (design/pmod-i2s2.md): LI0/LI1 get the slots line in writes,
+    /// LO0/LO1 the slots of the sources they play. A line output without a cord is off: Forth's line! plays.
+    /// </summary>
+    public static List<HardwareWrite> LineWrites(PanelDocument doc, Table table)
+    {
+        var w = new List<HardwareWrite>();
+        for (int c = 0; c < HardwareImage.LineChannels; c++)
+        {
+            string li = $"{ElementType.LineIn.Prefix}{c}", lo = $"{ElementType.LineOut.Prefix}{c}";
+            w.Add(new(HardwareImage.LineInMap + c, doc.Find(li) is { Kind: ElementKind.LineIn } && table.HasSlot(li)
+                ? HardwareImage.LineWord(table.SlotOf(li), true) : 0));
+            w.Add(new(HardwareImage.LineOutMap + c, doc.Find(lo) is { Kind: ElementKind.LineOut } && doc.WireAt(lo, "in") is { } cord && table.HasSlot(cord.From)
+                ? HardwareImage.LineWord(table.SlotOf(cord.From), true) : 0));
+        }
+        return w;
+    }
 }

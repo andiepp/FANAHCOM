@@ -31,6 +31,9 @@ public sealed record RackModuleType(string Id, string Title, string Plate, Eleme
         // FANAHCOM (design 3.6): values the Forth cores write
         new("digital", "Digital input", "DIG", ElementKind.Digital, 1, 1),
         new("digitals4", "4 digital inputs", "FORTH INPUTS", ElementKind.Digital, 4, 4),
+        // FANAHCOM: the Pmod I2S2 (design/pmod-i2s2.md)
+        new("linein", "Line in L, R", "LINE IN", ElementKind.LineIn, 2, 2),
+        new("lineout", "Line out L, R", "LINE OUT", ElementKind.LineOut, 2, 2),
     ];
 
     public static RackModuleType Get(string id) =>
@@ -97,7 +100,7 @@ public static class RackPlan
     [
         ElementKind.Integrator, ElementKind.Multiplier, ElementKind.Function, ElementKind.Summer,
         ElementKind.Comparator, ElementKind.Reference, ElementKind.Generator, ElementKind.Potentiometer,
-        ElementKind.Digital,
+        ElementKind.Digital, ElementKind.LineIn, ElementKind.LineOut,
     ];
 
     /// <summary>The lowest names of a kind that are on no module and not on the patch either.</summary>

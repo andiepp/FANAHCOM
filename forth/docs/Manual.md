@@ -87,6 +87,8 @@ Contents:
   - [5.23 Variables used by the system](#523-variables-used-by-the-system)
   - [5.24 Internal words](#524-internal-words)
   - [5.25 Two cores](#525-two-cores)
+  - [5.26 The analog machine (FANAHCOM)](#526-the-analog-machine-fanahcom)
+  - [5.27 Line in and line out (Pmod I2S2)](#527-line-in-and-line-out-pmod-i2s2)
 - **[6. Examples](#6-examples)**
   - [6.1 LEDs and buttons](#61-leds-and-buttons)
   - [6.2 Shield connector](#62-shield-connector)
@@ -2061,6 +2063,62 @@ IDE's run keys alone.
 | `(run)` | `( n -- ) ( F: r-ic r-op -- )` | Start a run: 1 repetitive, 2 single. |
 | `run-end` | `( -- a )` | The frame count at which the last single run ends. |
 | `link-wait` | `( -- )` | Wait until the link to the machine is free. |
+
+### 5.27 Line in and line out (Pmod I2S2)
+
+FANAHCOM's analog machine has a codec for a **Digilent Pmod I2S2** on header **JA** (the module's
+jumper JP1 in *SLV*): a stereo A/D for line in and a stereo D/A for line out, 24 bits, at
+48.828 kHz or 97.656 kHz (the 200 MHz clock divided down, so the rates are a little above the
+usual 48 and 96 kHz). The cores reach it through the machine, as the words of section 5.26 do.
+
+**Line in** goes into two queues at once: into the patch's line-in elements (LI0 left, LI1
+right) and into an input FIFO of 64 pairs that `line@` reads. **Line out** plays, on each side,
+the patch's line-out element when the patch has one with a cord (LO0 left, LO1 right), and
+otherwise an output FIFO of 64 pairs that `line!` fills. A patch with only LO0 leaves the right
+side to Forth. When the output FIFO runs dry the D/A plays 0 (and the status shows *missing*).
+
+**Samples** are integers from −8388608 to +8388607 (24 bits, full scale ±1 MU, about 2 V peak),
+or floats from −1 to +1 for `fline@` and `fline!`. `line@` waits for a pair; `line?` tells how
+many are there. `line!` waits while the output FIFO is full, so a loop of `line!` runs at the
+sample rate by itself.
+
+**Sharing.** The line is unit 13 of the peripheral owners (section 5.16): `line-open` takes it
+for this core and empties both FIFOs, `line-close` and a restart of the core let it go. The
+codec runs whether a core has it or not; the IDE's patch keeps using it.
+
+**Header JA** belongs to the codec after power-up: the pattern generator's channels 0..7 do not
+reach JA then (JB is unaffected). `ja-pg` gives JA to the pattern generator and stops the codec,
+`ja-line` gives it back. While the module is plugged in, leave channel 7 (JA10, the module's
+A/D data output) off in `pg-enable`: `$FF00 pg-enable` is safe, `$FFFF pg-enable` drives against it.
+
+| Word | Stack | Description |
+|---|---|---|
+| `line-open` | `( -- )` | Take the line (unit 13) and empty both FIFOs. |
+| `line-close` | `( -- )` | Empty both FIFOs and let the line go. |
+| `line-rate!` | `( n -- )` | The rate: 0 for 48.828 kHz, otherwise 97.656 kHz. The converters restart (a few ms of silence). |
+| `line-rate` | `( F: -- r )` | The rate in Hz. |
+| `line?` | `( -- n )` | The number of pairs in the input FIFO (0 … 64). |
+| `line@` | `( -- l r )` | The oldest input pair, 24-bit samples; waits for one. |
+| `line!` | `( l r -- )` | A pair into the output FIFO; waits while it is full. |
+| `fline@` | `( F: -- r-l r-r )` | The oldest input pair as floats, −1 … +1. |
+| `fline!` | `( F: r-l r-r -- )` | A pair of floats into the output FIFO, clamped to −1 … +1. |
+| `.line` | `( -- )` | Show the rate, whether the codec runs, the FIFO levels, and the flags: *lost* (line in found the input FIFO full), *missing* (the D/A found the output FIFO empty), *dropped* (a patch slot write was refused). |
+| `ja-pg` | `( -- )` | Header JA to the pattern generator; the codec stops. |
+| `ja-line` | `( -- )` | Header JA back to the codec. |
+
+**Inside the words:**
+
+| Word | Stack | Description |
+|---|---|---|
+| `line-ctl` | `( n -- )` | Write the codec's control register: bit 0 the rate, bit 1 empty the FIFOs and clear the flags. |
+| `line-status` | `( -- x )` | The codec's status: bit 0 the rate, 8 running, 15..9 input FIFO level, 22..16 output FIFO level, 24 lost, 25 missing, 26 dropped. |
+| `>line` | `( -- n ) ( F: r -- )` | A float as a 24-bit sample, clamped to −1 … +1. |
+
+An echo of line in to line out, through Forth, with the left side halved:
+
+```forth
+: echo  line-open  begin line@ swap 2/ swap line! key? until  line-close ;
+```
 
 ## 6. Examples
 
