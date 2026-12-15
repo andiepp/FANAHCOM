@@ -1,7 +1,7 @@
-# FANAHCOM on the Teensy 4.1: stage 1 results
+# FANAHCOM on the Teensy 4.1: results of stages 1 and 2
 
-**Measured 2026-12-15 (design/mcu-port.md, stage 1). Results for the user's review; the decisions they
-suggest (section 6) are proposals.**
+**Measured 2026-12-15 (design/mcu-port.md, stages 1 and 2). Results for the user's review; the decisions
+they suggest (section 6) are proposals.**
 
 Dr. Andreas Eppinger
 
@@ -130,3 +130,32 @@ Possible gains not tried in stage 1: the element overhead (70 … 100 clocks) wi
 The Teensy 4.1 ran MicroPython 1.22.2 (empty `/flash`) when it arrived; it now holds the benchmark
 (`mcu/build/teensy41/bench.ino.hex`). MicroPython leaves the board in the NXP ROM loader with
 `machine.bootloader()`; PJRC's loader needs one press of the program button from there.
+
+## 8. Stage 2: engine and link on the board
+
+| Part | Where | What it is |
+|---|---|---|
+| Register machine | `mcu/engine/machine.c`, `machine.h` | the Arty's register map on the C engine (design/mcu-port.md 4.5); the engine got banks and states by unit for it (`ac_bank_t`, the entries' `st`) |
+| Table words | `analog/engine/AnalogComputer.Engine/SoftwareImage.cs` | `EngineKind.Software`, the cost model of section 3, `BoardProfile.Teensy41` (frames 2, 5, 10, 20 µs at 600 MHz), hello profile 2; the IDE's SIM menu has the Teensy's machine |
+| Vectors | `tools/RtlVectors --software` | the RTL vectors with the Teensy's words and frames: 16 examples (the MAX1000's tilt example has no place on it), 3 random patches |
+| PC test | `mcu/engine/test/run_tests.ps1` | after the engine's 47,000 frames, the register machine against those vectors |
+| Firmware | `mcu/teensy41/fanahcom`, `build.ps1` | the machine, the frame interrupt on the PIT's own vector, FANACOM's commands 0x01 … 0x07 on USB through `hybrid/sw/src/link.c` |
+
+Results, all on 2026-12-15:
+
+| Check | Result |
+|---|---|
+| Engine against the model, PC | 20 files, 47,000 frames: all equal (after the bank change too) |
+| Register machine against the vectors, PC | 19 files, 44,650 frames, 95 captures: all pass; a corrupted state is found |
+| BoardCheck `vectors` on the board | 19 files: **all pass**, 24 s (in the first run after the upload the port failed after 12 files; the next two runs passed, see below) |
+| BoardCheck `live` on the board | 16 examples in real time, captures and integrator states equal the model's, **no late frame**; 11 at 2 µs, Van der Pol, Duffing, Lorenz, Rössler and the heat rod at 5 µs |
+| BoardCheck `machine` on the board | **all pass**: REP sweeps equal the model's run, three potentiometer settings, manual OP, 0.500 M frames a second at 2 µs, the switch to 5 µs |
+| Unit tests | 171 (3 new for the Teensy's profile): all pass |
+
+The first `vectors` run, right after the upload, lost the port after 12 files (Windows: "device not
+functioning"); the file it stopped in passed alone, and two whole runs after it passed. Watched in the
+later stages; if it comes back, the firmware's USB writes are the first suspect.
+
+The cost model's estimate for the examples (section 3) and what the board does agree: the longest frame
+`live` saw (with the first frame of a run and IC) is 690 … 1,360 clocks, below the period every time.
+How much of each period the interrupt's own vector leaves to the Forth core is measured in stage 4.

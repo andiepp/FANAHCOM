@@ -21,6 +21,7 @@ extern "C" {
 #define AC_MAX_TERMS     512
 #define AC_MAX_FUNCTIONS 8
 #define AC_MAX_GENS      8
+#define AC_MAX_STATES    AC_MAX_ENTRIES   /* integrator and generator states, by the entries' st */
 
 enum ac_kind { AC_SUMMER, AC_INTEGRATOR, AC_MULTIPLIER, AC_FUNCTION, AC_COMPARATOR, AC_SCALE, AC_GENERATOR };
 enum ac_mode { AC_IC, AC_OP, AC_HOLD };
@@ -35,6 +36,8 @@ typedef struct {
     uint16_t first;     /* first term */
     uint16_t count;     /* terms */
     uint16_t split;     /* integrators: the first split terms are the IC */
+    uint8_t  st;        /* integrators and generators: the state's index (the table API: the entry's;
+                           the register machine: the unit's, as the Arty keeps states in its units) */
 } ac_entry_t;
 
 /* An input term: a value slot times a coefficient. */
@@ -65,15 +68,22 @@ typedef struct {
     const uint16_t *inputs;
 } ac_table_t;
 
+/* A table as the engine works through it: the installed one, or a bank of the register machine. */
 typedef struct {
-    /* the installed table */
     ac_entry_t entries[AC_MAX_ENTRIES];
     ac_term_t terms[AC_MAX_TERMS];
     const int32_t *functions[AC_MAX_FUNCTIONS];
     ac_generator_t generators[AC_MAX_GENS];
-    uint16_t nslots, nentries, nterms;
+    uint16_t nslots, nentries, nterms;  /* nslots: the output slots' end (peaks and lamps cleared up to it) */
     uint16_t gen_entries[AC_MAX_GENS];
     uint16_t ngen_entries;
+} ac_bank_t;
+
+typedef struct {
+    /* the table the frames compute: live; own holds one installed by ac_init / ac_load */
+    ac_bank_t own;
+    ac_bank_t *live;
+    ac_bank_t *next_bank;               /* ac_switch: becomes live at the next frame */
     const ac_table_t *table;
     const ac_table_t *pending;
 
@@ -81,7 +91,7 @@ typedef struct {
     int32_t values[AC_MAX_SLOTS];
     int32_t peak[AC_MAX_SLOTS];
     uint8_t overload[AC_MAX_SLOTS];
-    int64_t state[AC_MAX_ENTRIES];
+    int64_t state[AC_MAX_STATES];
     uint8_t any_overload;
 
     /* modes and the sequencer */
@@ -101,6 +111,12 @@ void ac_start_single(ac_engine_t *e, int64_t ic, int64_t op);
 /* An analog input, raw value format (limited to +-1.25 MU). */
 void ac_set_input(ac_engine_t *e, int slot, int32_t raw);
 void ac_frame(ac_engine_t *e);
+
+/* The register machine (machine.c): a bank becomes live at the next frame; its overload lamps and
+   peaks start afresh, values and states stay (the Arty's bank switch). */
+void ac_switch(ac_engine_t *e, ac_bank_t *b);
+/* The generator list and nslots of a bank whose entries changed. */
+void ac_bank_update(ac_bank_t *b);
 
 /* (a * b + 2^33) >> 34 in 128 bits, the low 64 bits of the result (as C#'s (long)(Int128 ...)). */
 int64_t ac_mul_shr34(int64_t a, int64_t b);

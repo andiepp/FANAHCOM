@@ -12,7 +12,12 @@ namespace AnalogComputer.Panel;
 public static class BoardSupport
 {
     /// <summary>The board's name, as the rack's fixed field shows it.</summary>
-    public static string BoardName(BoardProfile profile) => profile.Engine == EngineKind.Serial ? "MAX1000" : "ARTY Z7";
+    public static string BoardName(BoardProfile profile) => profile.Engine switch
+    {
+        EngineKind.Serial => "MAX1000",
+        EngineKind.Software => "TEENSY 4.1",
+        _ => "ARTY Z7",
+    };
 
     /// <summary>The Arty's board field (the default profile).</summary>
     public static string BoardName() => BoardName(BoardProfile.ArtyZ7);

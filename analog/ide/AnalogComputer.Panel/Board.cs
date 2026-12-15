@@ -68,6 +68,7 @@ public sealed class Board : IMachine
         profile = link.Info?.Profile ?? BoardProfile.ArtyZ7;
         zeroSlot = profile.ZeroSlot;
         Name = profile.Engine == EngineKind.Serial ? $"BOARD MAX1000 · {port}"
+             : profile.Engine == EngineKind.Software ? $"BOARD TEENSY 4.1 · {port}"
              : link.Info?.IsPynqZ2 == true ? $"BOARD PYNQ-Z2 · {port}" : $"BOARD · {port}";
         thread = new Thread(Loop) { IsBackground = true, Name = "BOARD" };
         thread.Start();

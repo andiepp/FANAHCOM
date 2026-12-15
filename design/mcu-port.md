@@ -137,6 +137,32 @@ from the stage 1 model), and the profile:
 |---|---|---|---|---|
 | Teensy 4.1 | the full machine (16 integrators, 32 summers, 64 potentiometers, 8 multipliers, 4 functions, 4 comparators, 4 generators), 9 inputs, D0 … D7 | 2, 5, 10, 20 µs (after stage 1; 1 µs is out of reach) | 4 × 4096 | line in/out with a Pmod I2S2 on SAI1 |
 
+### 4.5 Table words and register machine (stage 2)
+
+The firmware keeps the Arty engine's register map (`HardwareImage`): values, mode, sequencer, period,
+step, banks, capture, states and the read addresses are the same, so the IDE's `Board` and BoardCheck
+drive the Teensy as they drive the Arty. `mcu/engine/machine.c` is that map on the C engine: a write
+lands between two frames (the interrupt is off for each register write), a bank switch at the next
+frame (overload lamps and peaks start afresh, values and states stay), states live in the units (I1 …
+I16, G1 … G4) as on the Arty.
+
+Only the table words are the Teensy's own (`SoftwareImage`), wide enough for the full machine:
+
+| Address | Word |
+|---|---|
+| `0x1000` + bank · `0x100` + element (128) | [7:0] output slot, [10:8] kind, [14:11] unit, [24:15] first term, [34:25] terms, [44:35] split |
+| `0x1800` + bank · `0x200` + term (512) | [24:0] coefficient (Q5.20), [32:25] slot |
+| `0x0108` + bank | elements in the bank |
+| Gains, generators, function tables | the Arty's addresses, two banks each |
+
+The frame comes from the PIT (24 MHz) on its own vector at the highest priority; the period is counted
+in the processor's clocks (600 MHz), as are `ReadLastClocks` and `ReadMaxClocks`. A frame fits when
+`SoftwareImage.FrameClocks` (the cost model's work and 350 clocks for the interrupt, divided by 0.8: a
+fifth of each period for the Forth core, USB and the firmware) is at most the period.
+
+The hello says profile 2 and wrapper level 1.0 (the engine only); the level rises with the stages
+(2.0 the outside world and the startup patch). Firmware line 3.0.
+
 ## 5. The Forth side
 
 ### 5.1 The HF32 simulator in C
@@ -258,7 +284,7 @@ and the name table as files in the 8 MB beside the program.
 | M2 | Engine | proposal, confirmed by stage 1: a C translation of `Engine.cs` (semi-implicit pass only), bit-exact; `EngineKind.Software` with the measured cost model; its own table words (`SoftwareImage`), as the serial engine's cannot hold the full machine |
 | M3 | Forth | **decided by the user 2026-12-15:** one Forth core; proposal for the form: the HF32 simulator in C running the unchanged kernel image (5.1, 5.4) |
 | M4 | Host link | proposal: USB serial with the multiplexed protocol of design 3.5; firmware line 3.0; Ethernet later |
-| M5 | Real time | proposal, confirmed by stage 1 (no late frame in 7.6 million, ±0.1 µs): the engine in the highest timer interrupt, on its own PIT or GPT vector; overruns counted and reported |
+| M5 | Real time | proposal, confirmed by stage 1 (no late frame in 7.6 million, ±0.1 µs): the engine in the highest timer interrupt, on its own PIT vector (stage 2); overruns counted and reported (`ReadLate`) |
 | M6 | Carrier board | open: a small carrier (filters, dividers, keys, LEDs), or the bare Teensy with inputs and outputs only |
 | M7 | Where it lives | proposal: in this repository: `mcu/engine` (the C model), `mcu/forth` (the simulator), `mcu/teensy41` (firmware); the profile in `BoardProfile.cs` |
 | M8 | Python on the board | proposal: not in this port; the PC package `fanahcom` works through the IDE as now |
@@ -273,7 +299,7 @@ Each stage is confirmed by the user before it starts.
    spread, the simulator's instructions per second with and without the engine running, the float
    check. Result: `design/mcu-results.md` with the measured cost model, the profile of 4.4
    corrected, and decisions M2 and M5 confirmed or changed.
-2. **Engine and link.** Firmware with the C engine, pacing, capture, the protocol on USB;
+2. **Engine and link.** *Done 2026-12-15: design/mcu-results.md, section 8.* Firmware with the C engine, pacing, capture, the protocol on USB;
    `EngineKind.Software` and the profile in the IDE; BoardCheck `vectors`, `live`, `machine` on the
    board.
 3. **Outside world.** Analog inputs, scope outputs, comparator pins, D0 … D7, the startup patch in

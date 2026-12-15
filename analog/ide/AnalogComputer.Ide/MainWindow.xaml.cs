@@ -686,7 +686,8 @@ public partial class MainWindow : Window
             return;
         MachineMenu.Items.Clear();
         // SIM computes as either board's machine: its size and frames, bit for bit (design 4.12)
-        foreach (var (profile, key, what) in new[] { (BoardProfile.ArtyZ7, "_SIM", "the full machine"), (BoardProfile.Max1000, "S_IM", "the small machine") })
+        foreach (var (profile, key, what) in new[] { (BoardProfile.ArtyZ7, "_SIM", "the full machine"), (BoardProfile.Max1000, "S_IM", "the small machine"),
+                                                     (BoardProfile.Teensy41, "SI_M", "the full machine, 2 … 20 µs frames") })
         {
             var simItem = new MenuItem { Header = $"{key} as {profile.Name} – {what} on this PC", IsCheckable = true, IsChecked = board is null && doc.Profile == profile };
             simItem.Click += (_, _) =>

@@ -9,21 +9,26 @@ public sealed record BoardInfo(uint Id, uint WrapperVersion, uint ClockHz, uint 
     public const uint ExpectedId = 0x46414E41;   // "FANA"
     public string FirmwareText => $"{Firmware >> 16}.{Firmware & 0xFFFF}";
 
-    /// <summary>The board, by the hello's 21st byte (design 4.12): 1 the MAX1000; the Arty sends 20 bytes.</summary>
-    public BoardProfile Profile => ProfileId == 1 ? BoardProfile.Max1000 : BoardProfile.ArtyZ7;
+    /// <summary>The board, by the hello's 21st byte (design 4.12): 1 the MAX1000, 2 the Teensy 4.1
+    /// (design/mcu-port.md); the Arty sends 20 bytes.</summary>
+    public BoardProfile Profile => ProfileId switch { 1 => BoardProfile.Max1000, 2 => BoardProfile.Teensy41, _ => BoardProfile.ArtyZ7 };
+
+    public const int Teensy41Profile = 2;
 
     /// <summary>FANAHCOM 2.2 and later: the board, by the hello's 22nd byte (design/pynq-z2.md): 1 the TUL PYNQ-Z2,
     /// the same full machine as on the Arty Z7-20 (0, and what older firmware means).</summary>
     public bool IsPynqZ2 => ProfileId == 0 && BoardId == 1;
 
     /// <summary>The board's name for the user.</summary>
-    public string BoardName => ProfileId == 1 ? "MAX1000" : IsPynqZ2 ? "PYNQ-Z2" : "Arty Z7-20";
+    public string BoardName => ProfileId switch { 1 => "MAX1000", 2 => "Teensy 4.1", _ => IsPynqZ2 ? "PYNQ-Z2" : "Arty Z7-20" };
 
     /// <summary>The board streams (design 4.11): wrapper 3.0 and firmware 1.1 or later.</summary>
     public bool CanStream => WrapperVersion >= HardwareImage.StreamVersion && Firmware >= HardwareImage.StreamFirmware;
 
-    /// <summary>The firmware keeps a startup patch in the flash (1.1 or later).</summary>
-    public bool CanStorePatch => Firmware >= HardwareImage.StreamFirmware;
+    /// <summary>The firmware keeps a startup patch in the flash (1.1 or later); the Teensy 4.1 from its wrapper
+    /// level 2.0, the outside world (design/mcu-port.md, stage 3).</summary>
+    public bool CanStorePatch => Firmware >= HardwareImage.StreamFirmware
+                                 && (ProfileId != Teensy41Profile || WrapperVersion >= HardwareImage.OutsideWorldVersion);
 
     /// <summary>FANAHCOM: the Forth cores share the board (design 3.5): wrapper 3.3, firmware 2.0 or later.</summary>
     public bool IsHybrid => WrapperVersion >= HardwareImage.HybridVersion && Firmware >= HardwareImage.HybridFirmware;

@@ -23,6 +23,7 @@ NA/
 clockInfo.txt
 analog/fpga/sim/vectors/
 analog/fpga/sim/vectors_serial/
+analog/fpga/sim/vectors_software/
 
 # release archives (tools/Make-Release.ps1), the installed IDE (app/), local files
 release/
@@ -35,3 +36,5 @@ forth/app/*.exe
 mcu/bench/bench_tables.h
 mcu/bench/teensy41/bench/src/*
 !mcu/bench/teensy41/bench/src/hf32_config.h
+mcu/teensy41/fanahcom/src/*
+!mcu/teensy41/fanahcom/src/ac_config.h

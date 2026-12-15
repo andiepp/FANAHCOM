@@ -157,7 +157,9 @@ static class Checks
     {
         string root = FindRoot();
         // the serial engine has vectors of its own (tools/RtlVectors --serial): its small machine and table words
-        var list = File.ReadAllLines(Path.Combine(root, "fpga", "sim", profile.Engine == EngineKind.Serial ? "vectors_serial" : "vectors", "vectors.lst"));
+        // the software engine too (--software): the Teensy 4.1's table words and frames
+        string folder = profile.Engine switch { EngineKind.Serial => "vectors_serial", EngineKind.Software => "vectors_software", _ => "vectors" };
+        var list = File.ReadAllLines(Path.Combine(root, "fpga", "sim", folder, "vectors.lst"));
         int totalErrors = 0;
         var watch = Stopwatch.StartNew();
         foreach (var file in list)
@@ -677,12 +679,12 @@ static class MachineCheck
             Check(b.Fault is null && !b.Lost, $"manual OP, potentiometer {pot.Name} turned to {pot.Setting:0.###}: fault {b.Fault ?? "none"}");
         }
 
-        // a patch for a longer frame (2 µs on the Arty, 5 µs on the MAX1000): the board's period follows, machine time stays right
+        // a patch for a longer frame (2 µs on the Arty, 5 µs on the MAX1000 and the Teensy): the board's period follows, machine time stays right
         var chain = NewDoc();
         chain.Add(ElementType.Reference, 0, 0);
         chain.Add(ElementType.Integrator, 100, 0);
         chain.Connect("R1", "I1", "in1");
-        int chainLength = profile.Engine == EngineKind.Serial ? 16 : 24;
+        int chainLength = profile.Engine == EngineKind.Parallel ? 24 : 16;
         for (int k = 1; k <= chainLength; k++)
         {
             chain.Add(ElementType.Summer, 100 * k, 200);

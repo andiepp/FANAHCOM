@@ -6,7 +6,9 @@
 //
 // --serial writes the vectors of the entry board's serial engine (fpga/rtl/ac_serial.sv, design 4.12)
 // into fpga/sim/vectors_serial: the patches sized for its small machine, its table words and the clocks
-// of every frame. Also writes fpga/rtl/ac_sine_table.svh, the generators' sine ROM, from the model's table.
+// of every frame. --software writes the vectors of the Teensy 4.1's software engine (mcu/, design/mcu-port.md)
+// into fpga/sim/vectors_software: the full machine with its frames of 2 µs and longer, its table words.
+// Also writes fpga/rtl/ac_sine_table.svh, the generators' sine ROM, from the model's table.
 
 using System.Globalization;
 using AnalogComputer.Engine;
@@ -15,10 +17,11 @@ using H = AnalogComputer.Engine.HardwareImage;
 
 string root = FindRoot();
 bool serial = args.Contains("--serial");
+bool software = args.Contains("--software");
 var numbers = args.Where(a => !a.StartsWith("--", StringComparison.Ordinal)).ToArray();
 double scale = numbers.Length > 0 ? double.Parse(numbers[0], CultureInfo.InvariantCulture) : 1;
-var profile = serial ? BoardProfile.Max1000 : BoardProfile.ArtyZ7;
-string outDir = Path.Combine(root, "fpga", "sim", serial ? "vectors_serial" : "vectors");
+var profile = serial ? BoardProfile.Max1000 : software ? BoardProfile.Teensy41 : BoardProfile.ArtyZ7;
+string outDir = Path.Combine(root, "fpga", "sim", serial ? "vectors_serial" : software ? "vectors_software" : "vectors");
 Directory.CreateDirectory(outDir);
 foreach (var old in Directory.GetFiles(outDir, "*.txt"))
     File.Delete(old);
@@ -31,6 +34,8 @@ foreach (var ex in ExampleLibrary.All)
     var doc = ex.Build();
     if (serial && doc.Elements.Any(e => BoardSupport.IsBoard(e.Kind)))
         continue;                                   // the Arty's own switches and LEDs
+    if (software && ex.Board is not null && ex.Board != profile)
+        continue;                                   // made for another board (the MAX1000's accelerometer)
     doc.Profile = profile;
     var (table, error) = PanelCompiler.Build(doc);
     if (table is null)
@@ -39,6 +44,7 @@ foreach (var ex in ExampleLibrary.All)
 }
 Table Random(int seed, bool wild, bool full) =>
     serial ? Translator.BuildForMachine(RandomPatch.Make(seed, wild, full, small: true), profile: profile)
+    : software ? Translator.BuildForMachine(RandomPatch.Make(seed, wild, full), profile: profile)
            : Translator.Build(RandomPatch.Make(seed, wild, full));       // the Arty's vectors as before: 1 µs
 cases.Add(("Random patch, gentle", Random(1, wild: false, full: false)));
 cases.Add(("Random patch, overloads", Random(2, wild: true, full: false)));
@@ -52,7 +58,7 @@ foreach (var (name, table) in cases)
     using (var w = new StreamWriter(file) { NewLine = "\n" })
         new Script(name, table, w, scale, profile).Run();
     list.Add(file.Replace('\\', '/'));
-    Console.WriteLine($"{n:00} {name}: {(serial ? SerialImage.Describe(table) : H.Describe(table))}, {table.Formats.FrameSeconds * 1e6:0} µs");
+    Console.WriteLine($"{n:00} {name}: {profile.Describe(table)}, {table.Formats.FrameSeconds * 1e6:0} µs");
 }
 File.WriteAllLines(Path.Combine(outDir, "vectors.lst"), list);
 Console.WriteLine($"{cases.Count} vector files in {outDir}");

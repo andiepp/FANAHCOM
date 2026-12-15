@@ -1,8 +1,9 @@
 namespace AnalogComputer.Engine;
 
 /// <summary>How a board's engine works through the table: the Arty's pair stream on two MAC lanes with a
-/// scheduler (design 4.8), or the MAX 10's serial engine, one element after the other (design 4.12).</summary>
-public enum EngineKind { Parallel, Serial }
+/// scheduler (design 4.8), the MAX 10's serial engine, one element after the other (design 4.12), or the
+/// Teensy 4.1's software engine, the model in C in a timer interrupt (design/mcu-port.md).</summary>
+public enum EngineKind { Parallel, Serial, Software }
 
 /// <summary>
 /// A board FANACOM runs on (design 4.12, decision D9): its engine, the machine's size, the frames a patch
@@ -35,8 +36,13 @@ public sealed record BoardProfile(
                      Inputs: 8, Generators: 2, Switches: 0, Buttons: 1, Leds: 0, Lamps: 8, Digitals: 0, LineIns: 0, LineOuts: 0, Accels: 3),
         [2e-6, 5e-6, 10e-6], 100e6, SerialImage.CaptureSamples, SerialImage.MaxSlots);
 
+    /// <summary>The PJRC Teensy 4.1 (i.MX RT1062, 600 MHz): the full machine on the software engine, 2, 5, 10 or
+    /// 20 µs, the clocks counted in the processor's (design/mcu-port.md 4.4).</summary>
+    public static BoardProfile Teensy41 { get; } = new("Teensy 4.1", EngineKind.Software, Capacity.Default,
+        [2e-6, 5e-6, 10e-6, 20e-6], SoftwareImage.ClockHz, HardwareImage.CaptureSamples, HardwareImage.MaxSlots);
+
     /// <summary>The boards FANACOM knows.</summary>
-    public static IReadOnlyList<BoardProfile> All { get; } = [ArtyZ7, Max1000];
+    public static IReadOnlyList<BoardProfile> All { get; } = [ArtyZ7, Max1000, Teensy41];
 
     /// <summary>The highest generator frequency: 50 kHz, and at most a tenth of the frame rate.</summary>
     public const double MaxGeneratorFrequency = 50_000;
@@ -44,18 +50,39 @@ public sealed record BoardProfile(
     public static double GeneratorLimit(Formats f) => Math.Min(MaxGeneratorFrequency, Math.Round(f.FrameRate) / 10);
 
     /// <summary>The frame's clocks, as this board's engine needs them for the table.</summary>
-    public int FrameClocks(Table t) => Engine == EngineKind.Serial ? SerialImage.FrameClocks(t) : HardwareImage.FrameClocks(t);
+    public int FrameClocks(Table t) => Engine switch
+    {
+        EngineKind.Serial => SerialImage.FrameClocks(t),
+        EngineKind.Software => SoftwareImage.FrameClocks(t),
+        _ => HardwareImage.FrameClocks(t),
+    };
 
     /// <summary>The clocks of the table's frame: the value of the Period register.</summary>
     public int PeriodClocks(Table t) => (int)Math.Round(t.Formats.FrameSeconds * ClockHz);
 
     /// <summary>Everything that describes the table, written into a bank (not yet switched to).</summary>
-    public List<HardwareWrite> Load(Table t, int bank) =>
-        Engine == EngineKind.Serial ? SerialImage.Load(t, bank) : HardwareImage.Load(t, bank);
+    public List<HardwareWrite> Load(Table t, int bank) => Engine switch
+    {
+        EngineKind.Serial => SerialImage.Load(t, bank),
+        EngineKind.Software => SoftwareImage.Load(t, bank),
+        _ => HardwareImage.Load(t, bank),
+    };
 
     /// <summary>New coefficients for the same table in a bank (a turned potentiometer).</summary>
-    public List<HardwareWrite> Coefficients(Table t, long[] coefficients, int bank) =>
-        Engine == EngineKind.Serial ? SerialImage.Coefficients(t, coefficients, bank) : HardwareImage.Coefficients(t, coefficients, bank);
+    public List<HardwareWrite> Coefficients(Table t, long[] coefficients, int bank) => Engine switch
+    {
+        EngineKind.Serial => SerialImage.Coefficients(t, coefficients, bank),
+        EngineKind.Software => SoftwareImage.Coefficients(t, coefficients, bank),
+        _ => HardwareImage.Coefficients(t, coefficients, bank),
+    };
+
+    /// <summary>The table, as the board's engine sees it, for the user.</summary>
+    public string Describe(Table t) => Engine switch
+    {
+        EngineKind.Serial => SerialImage.Describe(t),
+        EngineKind.Software => SoftwareImage.Describe(t),
+        _ => HardwareImage.Describe(t),
+    };
 
     /// <summary>The slot kept at 0 for a scope channel that is off.</summary>
     public int ZeroSlot => MaxSlots - 1;

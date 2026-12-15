@@ -3,6 +3,11 @@
  * pass only. Every rounding and limit is the model's; see engine.h.
  */
 #include "engine.h"
+#if defined(__has_include)
+#if __has_include("ac_config.h")
+#include "ac_config.h"         /* a firmware's choices, e.g. AC_SINE_STORAGE */
+#endif
+#endif
 #include "sine_table.h"
 #include <string.h>
 
@@ -48,13 +53,13 @@ INLINE int64_t clamp64(int64_t v, int64_t lo, int64_t hi) { return v < lo ? lo :
 
 INLINE int64_t term_value(const ac_engine_t *e, int t)
 {
-    const ac_term_t *x = &e->terms[t];
+    const ac_term_t *x = &e->live->terms[t];
     return ((int64_t)e->values[x->slot] * x->coef + COEF_HALF) >> CF;
 }
 
 INLINE int64_t sum(const ac_engine_t *e, int first, int count)
 {
-    const ac_term_t *x = &e->terms[first], *end = x + count;
+    const ac_term_t *x = &e->live->terms[first], *end = x + count;
     const int32_t *v = e->values;
     int64_t s = 0;
     for (; x < end; x++)
@@ -84,9 +89,9 @@ INLINE int64_t limit_state(ac_engine_t *e, int64_t s, int slot)
     return clamp64(s, -STATE_LIMIT, STATE_LIMIT);
 }
 
-INLINE void output(ac_engine_t *e, int i, int slot)
+INLINE void output(ac_engine_t *e, int st, int slot)
 {
-    set(e, slot, -((e->state[i] + STATE_HALF) >> STATE_SHIFT));
+    set(e, slot, -((e->state[st] + STATE_HALF) >> STATE_SHIFT));
 }
 
 INLINE int64_t interpolate(int64_t phase)
@@ -118,7 +123,7 @@ INLINE int64_t lookup(const int32_t *points, int64_t x)
 
 static void evaluate(ac_engine_t *e, int i)
 {
-    const ac_entry_t *en = &e->entries[i];
+    const ac_entry_t *en = &e->live->entries[i];
     switch (en->kind) {
     case AC_SUMMER:
         set(e, en->out, -sum(e, en->first, en->count));
@@ -133,11 +138,11 @@ static void evaluate(ac_engine_t *e, int i)
         break;
     }
     case AC_FUNCTION:
-        set(e, en->out, lookup(e->functions[en->fn], term_value(e, en->first)));
+        set(e, en->out, lookup(e->live->functions[en->fn], term_value(e, en->first)));
         break;
     case AC_GENERATOR: {
-        const ac_generator_t *g = &e->generators[en->fn];
-        set(e, en->out, (wave(g->wave, e->state[i]) * g->amp + COEF_HALF) >> CF);
+        const ac_generator_t *g = &e->live->generators[en->fn];
+        set(e, en->out, (wave(g->wave, e->state[en->st]) * g->amp + COEF_HALF) >> CF);
         break;
     }
     case AC_COMPARATOR: {
@@ -150,14 +155,15 @@ static void evaluate(ac_engine_t *e, int i)
 
 static void pass_ic(ac_engine_t *e)
 {
-    for (int k = 0; k < e->ngen_entries; k++)
-        e->state[e->gen_entries[k]] = 0;
-    for (int i = 0; i < e->nentries; i++) {
-        const ac_entry_t *en = &e->entries[i];
+    const ac_bank_t *b = e->live;
+    for (int k = 0; k < b->ngen_entries; k++)
+        e->state[b->entries[b->gen_entries[k]].st] = 0;
+    for (int i = 0; i < b->nentries; i++) {
+        const ac_entry_t *en = &b->entries[i];
         if (en->kind == AC_INTEGRATOR) {
             int64_t ic = sum(e, en->first, en->split);
-            e->state[i] = limit_state(e, (int64_t)((uint64_t)ic << STATE_SHIFT), en->out);
-            output(e, i, en->out);
+            e->state[en->st] = limit_state(e, (int64_t)((uint64_t)ic << STATE_SHIFT), en->out);
+            output(e, en->st, en->out);
         } else {
             evaluate(e, i);
         }
@@ -166,23 +172,25 @@ static void pass_ic(ac_engine_t *e)
 
 static void pass_algebraic(ac_engine_t *e)
 {
-    for (int i = 0; i < e->nentries; i++)
-        if (e->entries[i].kind != AC_INTEGRATOR)
+    const ac_bank_t *b = e->live;
+    for (int i = 0; i < b->nentries; i++)
+        if (b->entries[i].kind != AC_INTEGRATOR)
             evaluate(e, i);
 }
 
 static void pass_semi_implicit(ac_engine_t *e)
 {
-    for (int k = 0; k < e->ngen_entries; k++) {
-        int i = e->gen_entries[k];
-        e->state[i] = (e->state[i] + e->generators[e->entries[i].fn].step) & PHASE_MASK;
+    const ac_bank_t *b = e->live;
+    for (int k = 0; k < b->ngen_entries; k++) {
+        const ac_entry_t *g = &b->entries[b->gen_entries[k]];
+        e->state[g->st] = (e->state[g->st] + b->generators[g->fn].step) & PHASE_MASK;
     }
-    for (int i = 0; i < e->nentries; i++) {
-        const ac_entry_t *en = &e->entries[i];
+    for (int i = 0; i < b->nentries; i++) {
+        const ac_entry_t *en = &b->entries[i];
         if (en->kind == AC_INTEGRATOR) {
             int64_t s = sum(e, en->first + en->split, en->count - en->split);
-            e->state[i] = limit_state(e, e->state[i] + ac_mul_shr34(s, en->gain), en->out);
-            output(e, i, en->out);
+            e->state[en->st] = limit_state(e, e->state[en->st] + ac_mul_shr34(s, en->gain), en->out);
+            output(e, en->st, en->out);
         } else {
             evaluate(e, i);
         }
@@ -192,8 +200,9 @@ static void pass_semi_implicit(ac_engine_t *e)
 static void install(ac_engine_t *e, const ac_table_t *t, int carry)
 {
     /* values by slot and states by entry carry over (exact for the same table; the IDE keeps names in place) */
+    ac_bank_t *b = &e->own;
     for (int i = 0; i < t->nentries; i++) {
-        int keep = carry && i < e->nentries && e->entries[i].kind == t->entries[i].kind
+        int keep = carry && i < b->nentries && b->entries[i].kind == t->entries[i].kind
                    && (t->entries[i].kind == AC_INTEGRATOR || t->entries[i].kind == AC_GENERATOR);
         if (!keep)
             e->state[i] = 0;
@@ -205,18 +214,18 @@ static void install(ac_engine_t *e, const ac_table_t *t, int carry)
         memset(e->values, 0, sizeof e->values);
     }
     e->table = t;
-    e->nslots = t->nslots;
-    e->nentries = t->nentries;
-    e->nterms = t->nterms;
-    memcpy(e->entries, t->entries, t->nentries * sizeof *t->entries);
-    memcpy(e->terms, t->terms, t->nterms * sizeof *t->terms);
-    for (int k = 0; k < t->nfunctions; k++)
-        e->functions[k] = t->functions[k];
-    memcpy(e->generators, t->generators, t->ngenerators * sizeof *t->generators);
-    e->ngen_entries = 0;
+    e->live = b;
+    b->nentries = t->nentries;
+    b->nterms = t->nterms;
+    memcpy(b->entries, t->entries, t->nentries * sizeof *t->entries);
     for (int i = 0; i < t->nentries; i++)
-        if (t->entries[i].kind == AC_GENERATOR)
-            e->gen_entries[e->ngen_entries++] = (uint16_t)i;
+        b->entries[i].st = (uint8_t)i;
+    memcpy(b->terms, t->terms, t->nterms * sizeof *t->terms);
+    for (int k = 0; k < t->nfunctions; k++)
+        b->functions[k] = t->functions[k];
+    memcpy(b->generators, t->generators, t->ngenerators * sizeof *t->generators);
+    ac_bank_update(b);
+    b->nslots = t->nslots;
     memset(e->overload, 0, sizeof e->overload);
     memset(e->peak, 0, sizeof e->peak);
     e->any_overload = 0;
@@ -237,9 +246,23 @@ void ac_load(ac_engine_t *e, const ac_table_t *t) { e->pending = t; }
 
 void ac_set_coefficients(ac_engine_t *e, const int32_t *c, int count)
 {
-    for (int i = 0; i < count && i < e->nterms; i++)
-        e->terms[i].coef = c[i];
+    for (int i = 0; i < count && i < e->live->nterms; i++)
+        e->live->terms[i].coef = c[i];
 }
+
+void ac_bank_update(ac_bank_t *b)
+{
+    b->ngen_entries = 0;
+    b->nslots = 0;
+    for (int i = 0; i < b->nentries; i++) {
+        if (b->entries[i].kind == AC_GENERATOR && b->ngen_entries < AC_MAX_GENS)
+            b->gen_entries[b->ngen_entries++] = (uint16_t)i;
+        if (b->entries[i].out >= b->nslots)
+            b->nslots = (uint16_t)(b->entries[i].out + 1);
+    }
+}
+
+void ac_switch(ac_engine_t *e, ac_bank_t *b) { e->next_bank = b; }
 
 void ac_set_mode(ac_engine_t *e, int mode)
 {
@@ -293,11 +316,18 @@ void ac_frame(ac_engine_t *e)
         install(e, e->pending, 1);
         e->pending = 0;
     }
+    if (e->next_bank) {
+        e->live = e->next_bank;
+        e->next_bank = 0;
+        memset(e->overload, 0, sizeof e->overload);
+        memset(e->peak, 0, sizeof e->peak);
+        e->any_overload = 0;
+    }
     int m = next_mode(e);
     if (m == AC_OP && e->mode != AC_OP && e->mode != AC_HOLD) {
         /* a new run starts: overload lamps and peaks show this run only (slots past nslots stay 0) */
-        memset(e->overload, 0, e->nslots * sizeof e->overload[0]);
-        memset(e->peak, 0, e->nslots * sizeof e->peak[0]);
+        memset(e->overload, 0, e->live->nslots * sizeof e->overload[0]);
+        memset(e->peak, 0, e->live->nslots * sizeof e->peak[0]);
         e->any_overload = 0;
         e->run_frames = 0;
     }

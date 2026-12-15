@@ -61,7 +61,11 @@ static void WriteSine(string file)
     w.WriteLine("#ifndef AC_SINE_TABLE_H");
     w.WriteLine("#define AC_SINE_TABLE_H");
     w.WriteLine("#include <stdint.h>");
-    w.WriteLine("static const int32_t ac_sine[1025] = {");
+    // a firmware may keep it in RAM (ac_config.h: #define AC_SINE_STORAGE static), out of the flash's cache
+    w.WriteLine("#ifndef AC_SINE_STORAGE");
+    w.WriteLine("#define AC_SINE_STORAGE static const");
+    w.WriteLine("#endif");
+    w.WriteLine("AC_SINE_STORAGE int32_t ac_sine[1025] = {");
     for (int k = 0; k < s.Length; k += 8)
         w.WriteLine("    " + string.Join(", ", s.Skip(k).Take(8).Select(v => v.ToString(CultureInfo.InvariantCulture))) + (k + 8 < s.Length ? "," : ""));
     w.WriteLine("};");
