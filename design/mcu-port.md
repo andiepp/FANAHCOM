@@ -128,6 +128,12 @@ An engine that finishes a frame late counts an **overrun** (a new status counter
 status word). The IDE chooses frames with a margin from the cost model, so overruns should only
 come from something the model misses; BoardCheck's `machine` check fails on any.
 
+*Stage 3:* a late frame skips the period it ran into (the frames fall behind and are counted, the
+loop and USB keep their time); before, the next frame followed at once, and a patch at the edge of
+its frame could starve USB. The cost model's interrupt figure is 450 clocks (from 350): the whole
+interrupt, with the capture and the comparator pins, measured 100 … 210 clocks beyond the engine's
+own work (mcu-results.md, section 9).
+
 ### 4.4 Board profile (proposal)
 
 A third engine kind, `EngineKind.Software`, with its own clock count (`SoftwareImage.FrameClocks`
@@ -240,13 +246,20 @@ The Ethernet port is not part of this draft; it could carry the same byte stream
 
 ## 7. The outside world
 
+*Built in stage 3* (mcu-results.md, section 9). The registers are the Arty wrapper's from level 2.0
+(input map 0xF000, pin map 0xF010, the DAC codes 0xF020), so the IDE and BoardCheck treat the Teensy as
+they treat the Arty; the hello reports wrapper level 2.0.
+
 | Part | Teensy 4.1 |
 |---|---|
-| Analog inputs | A0 … A8 on 9 ADC pins, 0 … 3.3 V, 1.65 V = 0 MU (as the Arty's A0 … A8); conversion by DMA in the background, the engine reads the latest value |
-| Scope outputs A … D | 4 PWM pins, about 150 kHz carrier, second-order RC filter |
-| Comparator pins, D0 … D7 | GPIO |
+| Analog inputs | A0 … A8 on pins 14, 15, 16, 17, 22, 24, 25, 40, 41; 0 … 3.3 V, 1.65 V = 0 MU, 0 V = −1 MU, 3.3 V = +1 MU, as the Arty's A0 … A8 (the 12-bit result shifted to 16 bits, the same conversion into Q2.30). A0 … A2, A5, A6 on ADC1, A3, A4, A7, A8 on ADC2 |
+| Conversion | each ADC on its own timer (GPT2, every 5 µs, below the frame's priority), the inputs whose map is on in turn: 40 kS/s an input on ADC1, 50 kS/s on ADC2 with all nine on; fewer inputs, more each. The ADC clock undivided, the short sample time (the core's setting took about 10 µs a conversion); fine for a buffered source |
+| Scope outputs A … D | PWM on pins 2, 3, 4, 5, 146.5 kHz, 10 bits (the Arty's 16-bit DAC code, shifted), updated every 10 µs; +1 MU gives 2.97 V, −1 MU 0.33 V after a second-order RC filter (not on the board) |
+| Comparator pins C1 … C4 | pins 28, 29, 30, 31, set after each frame: high while the comparator's control was ≥ 0 |
+| D0 … D7 | written by the Forth core, so they come with stage 4 |
+| Startup patch | a file in the program flash (LittleFS, 512 KB beside the firmware), the Arty's command 0x0A and format (`FPAT`, CRC-32); run at power-up before the link starts. Storing a patch pauses the frames for a moment (the flash is written with interrupts off) |
 | Keys and LEDs (board support) | the Teensy has one LED; switches, buttons and LEDs on a small carrier board (M6) |
-| Line in/out | Pmod I2S2 on SAI1, 48.8 kHz |
+| Line in/out | Pmod I2S2 on SAI1, 48.8 kHz (stage 5); its pins 7, 8, 20, 21, 23 stay free, as do SPI (11 … 13) and I2C (18, 19) |
 
 All pins are 3.3 V and not 5 V tolerant. A carrier board with the RC filters, the input dividers,
 two switches, four buttons and two RGB LEDs would give the Teensy the Arty's board support
@@ -302,9 +315,9 @@ Each stage is confirmed by the user before it starts.
 2. **Engine and link.** *Done 2026-12-15: design/mcu-results.md, section 8.* Firmware with the C engine, pacing, capture, the protocol on USB;
    `EngineKind.Software` and the profile in the IDE; BoardCheck `vectors`, `live`, `machine` on the
    board.
-3. **Outside world.** Analog inputs, scope outputs, comparator pins, D0 … D7, the startup patch in
-   flash; BoardCheck `io`, `patch`.
-4. **Forth.** The simulated core in the firmware, the hybrid link and the name table, the terminal,
+3. **Outside world.** *Done 2026-12-15: design/mcu-results.md, section 9.* Analog inputs, scope outputs, comparator pins, the startup patch in
+   flash; BoardCheck `io`, `patch`. D0 … D7 moved to stage 4: the Forth core writes them.
+4. **Forth.** The simulated core in the firmware, D0 … D7, the hybrid link and the name table, the terminal,
    the saved source, the two-core words (5.4); HybridCheck and the three examples (sweep, shooting,
    plant) on the board.
 5. **Board support, line in/out, stream**, the manual chapter, a release with the Teensy's

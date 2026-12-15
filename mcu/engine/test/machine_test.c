@@ -125,6 +125,37 @@ static int replay(const char *path)
     return errors;
 }
 
+/* the outside world's registers (the Arty wrapper's): input maps, comparator pins, DAC codes */
+static int outside_world(void)
+{
+    int bad = 0;
+#define EXPECT(c, what) do { if (!(c)) { printf("  outside world: %s\n", what); bad++; } } while (0)
+    m_init(&m);
+    m_write(&m, M_INPUT_MAP, 5 | 0x100 | (uint64_t)M_ZERO_CODE << 16);
+    m_input(&m, 0, 0xC000);
+    EXPECT(m.e.values[5] == 1 << 29, "0xC000 is +0.5 MU in its slot");
+    m_input(&m, 0, 0xFFFF);
+    EXPECT(m.e.values[5] == 0x7FFF * 32768, "0xFFFF is the top of the range");
+    EXPECT(m_read(&m, M_INPUT_MAP) == (0xFFFF | 2u << 16), "the result and two conversions read back");
+    m_write(&m, M_INPUT_MAP, 5);                          /* off: the slot keeps its value */
+    m_input(&m, 0, 0x8000);
+    EXPECT(m.e.values[5] == 0x7FFF * 32768, "an input that is off leaves its slot alone");
+    m_write(&m, M_INPUT_MAP + 1, 6 | 0x100 | 0x7000u << 16);
+    m_input(&m, 1, 0x0000);
+    EXPECT(m.e.values[6] == -28672 * 32768, "its own zero code");
+    m_write(&m, M_VALUE + 7, 1u << 30);
+    m_write(&m, M_VALUE + 8, (uint32_t)-(1 << 30));
+    m_write(&m, M_CAPTURE_SLOTS, 7 | 8 << 8 | 9 << 16);
+    EXPECT(m_read(&m, M_READ_DAC) == 59008 && m_read(&m, M_READ_DAC + 1) == 6528 && m_read(&m, M_READ_DAC + 2) == 32768,
+           "DAC codes of +1, -1 and 0 MU (HardwareImage.DacCode)");
+    m.e.decision[7] = 1;
+    m_write(&m, M_PIN_MAP, 7 | 0x100);
+    m_write(&m, M_PIN_MAP + 1, 7);
+    EXPECT(m_read(&m, M_PIN_MAP) == (0x107 | 1u << 16) && m_read(&m, M_PIN_MAP + 1) == 7, "a pin that is on shows its comparator");
+    printf("%s outside world registers, %d failures\n", bad ? "FAIL" : "PASS", bad);
+    return bad;
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) {
@@ -148,6 +179,7 @@ int main(int argc, char **argv)
         total += replay(line);
     }
     fclose(l);
-    printf("%s: %d files, %d mismatches\n", total ? "FAILED" : "ALL PASS", files, total);
+    total += outside_world();
+    printf("%s: %d files and the outside world, %d mismatches\n", total ? "FAILED" : "ALL PASS", files, total);
     return total ? 1 : 0;
 }

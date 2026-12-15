@@ -18,14 +18,15 @@ public static class StartupPatch
         var (table, error) = PanelCompiler.Build(doc);
         if (table is null)
             return (null, error ?? "the patch does not build");
+        var profile = doc.Profile;        // the board's table words and period (the Teensy 4.1 has its own)
         var w = new List<HardwareWrite>();
-        w.AddRange(H.Load(table, 0));
+        w.AddRange(profile.Load(table, 0));
         w.AddRange(H.InitialValues(table));
         w.Add(new(H.ClearStates, 0xFFFFF));
         w.Add(new(H.Bank, 0));
-        for (int n = 0; n < H.AnalogInputs; n++)
+        for (int n = 0; n < profile.AnalogInputs; n++)
             w.Add(new(H.InputMap + n, table.HasSlot($"A{n}") ? H.InputWord(table.SlotOf($"A{n}"), true) : 0));
-        for (int k = 0; k < H.ComparatorPins; k++)
+        for (int k = 0; k < profile.ComparatorPins; k++)
             w.Add(new(H.PinMap + k, table.HasSlot($"C{k + 1}") ? H.PinWord(table.SlotOf($"C{k + 1}"), true) : 0));
         if (boardSupport)
             w.AddRange(BoardSupport.MapWrites(doc, table));
@@ -51,7 +52,7 @@ public static class StartupPatch
             slots |= (long)s << (8 * ch);
         }
         w.Add(new(H.CaptureSlots, (ulong)slots));
-        w.Add(new(H.Period, (ulong)H.PeriodClocks(table)));
+        w.Add(new(H.Period, (ulong)profile.PeriodClocks(table)));
         double rate = table.Formats.FrameRate;
         if (runMode == RunMode.Manual)
             w.Add(new(H.Mode, (ulong)manual));

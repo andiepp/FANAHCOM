@@ -91,8 +91,10 @@ typedef struct {
     int32_t values[AC_MAX_SLOTS];
     int32_t peak[AC_MAX_SLOTS];
     uint8_t overload[AC_MAX_SLOTS];
+    uint8_t decision[AC_MAX_SLOTS];     /* a comparator's last decision (control >= 0), by its output slot */
     int64_t state[AC_MAX_STATES];
     uint8_t any_overload;
+    uint16_t lamps_end;                 /* overload lamps and peaks are 0 from here on (a bank switch clears less) */
 
     /* modes and the sequencer */
     uint8_t mode, requested, sequence, phase;

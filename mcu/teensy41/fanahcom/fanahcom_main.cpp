@@ -13,24 +13,43 @@
 //   0x05 reset engine
 //   0x06 write block    address 2, then n x data 4
 //   0x07 read ranges    n x (address 2, count 2)   -> the low words of every range
+//   0x0A startup patch  1 begin: length 4 | 2 data: offset 4, bytes | 3 commit: CRC-32 4 | 4 clear |
+//                       5 info -> stored 1, length 4, CRC-32 4 | 6 run it now (as the Arty's analog.c)
 //
-// Not yet (stages 3 to 5): the outside world, the startup patch (0x0A), the stream (0x08, 0x09), the Forth
-// core and its name table (0x0B); those commands answer "unknown". The wrapper level in the hello says what
-// the firmware has: 1.0 the engine only.
+// The outside world (design/mcu-port.md 7, the Arty wrapper's registers 0xF000 ...): A0 ... A8 on the two
+// ADCs, converted in their own timer interrupt below the frame's (the inputs whose map is on, in turn) and
+// written into their slots between two frames; the comparator pins set after each frame; the scope outputs
+// A ... D as PWM. The startup patch is a file in the program flash
+// (LittleFS), run at power-up; the flash is written with the interrupts off, so frames pause while the IDE
+// stores a patch.
+//
+// Not yet (stages 4 and 5): the stream (0x08, 0x09), the Forth core and its name table (0x0B); those
+// commands answer "unknown". The wrapper level in the hello says what the firmware has: 1.0 the engine,
+// 2.0 the outside world and the startup patch.
 
 #include <Arduino.h>
+#include <LittleFS.h>
 #include "src/machine.h"
 extern "C" {
 #include "src/link.h"                    // C, shared with the Arty (no C++ guard of its own)
 }
 
 #define FIRMWARE      0x00030000u     // the Teensy's firmware line 3.0
-#define WRAPPER_LEVEL 0x00010000u     // the engine only (the outside world from 2.0)
+#define WRAPPER_LEVEL 0x00020000u     // the outside world and the startup patch (HardwareImage.OutsideWorldVersion)
 #define PROFILE       2               // BoardInfo.Teensy41Profile
 #define MAX_PAYLOAD   LINK_MAX_PAYLOAD
 #define PIT_HZ        24000000u       // the PIT's clock (the 24 MHz oscillator, as Teensyduino sets PERCLK)
 
-enum { OK = 0, BAD_CRC = 1, UNKNOWN = 2, BAD_LENGTH = 3, BAD_ADDRESS = 4 };
+enum { OK = 0, BAD_CRC = 1, UNKNOWN = 2, BAD_LENGTH = 3, BAD_ADDRESS = 4, FLASH_FAILED = 5 };
+
+// ---- the pins (design/mcu-port.md 7): free of I2S (7, 8, 20, 21, 23), SPI (11 ... 13) and I2C (18, 19) ----
+static const uint8_t input_pin[M_INPUTS] = { 14, 15, 16, 17, 22, 24, 25, 40, 41 };   // A0 ... A8
+static const uint8_t input_adc[M_INPUTS] = { 1, 1, 1, 2, 2, 1, 1, 2, 2 };           // 24, 25 only on ADC1
+static const uint8_t input_ch[M_INPUTS]  = { 7, 8, 12, 11, 13, 1, 2, 9, 10 };        // the ADC channel
+static const uint8_t output_pin[4] = { 2, 3, 4, 5 };                                 // scope outputs A ... D
+static const uint8_t comparator_pin[M_PINS] = { 28, 29, 30, 31 };                   // the Arty's IO4 ... IO7
+#define PWM_HZ   146484.375f          // 10 bits at 150 MHz
+#define PWM_BITS 10
 
 static ac_machine_t mach;
 static uint8_t tx[MAX_PAYLOAD + 8];
@@ -38,19 +57,148 @@ static uint32_t period_set;            // the period the PIT runs, in processor 
 
 static inline uint32_t cycles() { return ARM_DWT_CYCCNT; }
 
+// ---- the outside world ----
+
+struct adc_t {
+    volatile uint32_t *hc0, *hs, *r0;
+    uint8_t list[M_INPUTS], n, cur;
+};
+static adc_t adcs[2] = { { &ADC1_HC0, &ADC1_HS, &ADC1_R0, {}, 0, 0 }, { &ADC2_HC0, &ADC2_HS, &ADC2_R0, {}, 0, 0 } };
+static volatile uint32_t *pin_set[M_PINS], *pin_clear[M_PINS];
+static uint32_t pin_mask[M_PINS];
+
+// The ADCs have their own timer (GPT2, every ADC_US) below the frame's priority: a frame always comes first,
+// and a conversion lands between two frames. Each ADC takes its inputs in turn, those whose map is on.
+#define ADC_US        5
+#define ADC_PRIORITY  64
+
+static inline int next_on(const adc_t *a, int from)
+{
+    for (int k = 1; k <= a->n; k++) {
+        int c = (from + k) % a->n;
+        if (mach.input_map[a->list[c]] & 0x100)
+            return c;
+    }
+    return -1;
+}
+
+static inline void adc_one(adc_t *a)
+{
+    if (!(*a->hs & ADC_HS_COCO0)) {
+        if (a->cur >= 0x80) {                      // idle: start when an input is on
+            int c = next_on(a, a->n - 1);
+            if (c >= 0) {
+                a->cur = (uint8_t)c;
+                *a->hc0 = input_ch[a->list[c]];
+            }
+        }
+        return;
+    }
+    uint32_t r = *a->r0;
+    m_input(&mach, a->list[a->cur], (uint16_t)(r << 4));
+    int c = next_on(a, a->cur);
+    if (c < 0) {
+        a->cur = 0x80;                             // no input on: the ADC rests
+        return;
+    }
+    a->cur = (uint8_t)c;
+    *a->hc0 = input_ch[a->list[c]];
+}
+
+static void adc_isr()
+{
+    GPT2_SR = GPT_SR_OF1;
+    adc_one(&adcs[0]);
+    adc_one(&adcs[1]);
+    asm volatile("dsb");
+}
+
+// a GPIO write costs about 25 clocks: only the pins that change
+static uint8_t pin_state[M_PINS];
+
+static inline void pins_out()
+{
+    for (int k = 0; k < M_PINS; k++) {
+        uint8_t v = (uint8_t)m_pin(&mach, k);
+        if (v != pin_state[k]) {
+            pin_state[k] = v;
+            *(v ? pin_set[k] : pin_clear[k]) = pin_mask[k];
+        }
+    }
+}
+
+static void outside_init()
+{
+    analogReadResolution(12);
+    analogReadAveraging(1);
+    // faster than the core's setting (the asynchronous clock / 2, long sample: about 10 µs a conversion): the
+    // clock undivided and the short sample time, 9 + 25 clocks; fine for a buffered source
+    const uint32_t keep = ~(uint32_t)(ADC_CFG_ADIV(3) | ADC_CFG_ADLSMP | ADC_CFG_ADSTS(3));
+    ADC1_CFG = (ADC1_CFG & keep) | ADC_CFG_ADIV(0) | ADC_CFG_ADSTS(3);
+    ADC2_CFG = (ADC2_CFG & keep) | ADC_CFG_ADIV(0) | ADC_CFG_ADSTS(3);
+    for (int n = 0; n < M_INPUTS; n++) {
+        analogRead(input_pin[n]);                 // the pad as an analog input (its keeper off)
+        adc_t *a = &adcs[input_adc[n] - 1];
+        a->list[a->n++] = (uint8_t)n;
+    }
+    for (int k = 0; k < 2; k++)
+        adcs[k].cur = 0x80;                       // idle until an input is on
+    CCM_CCGR0 |= CCM_CCGR0_GPT2_BUS(CCM_CCGR_ON) | CCM_CCGR0_GPT2_SERIAL(CCM_CCGR_ON);
+    GPT2_CR = 0;
+    GPT2_PR = 0;
+    GPT2_SR = 0x3F;
+    GPT2_IR = GPT_IR_OF1IE;
+    GPT2_OCR1 = PIT_HZ / 1000000 * ADC_US - 1;    // the peripheral clock, 24 MHz
+    GPT2_CR = GPT_CR_EN | GPT_CR_CLKSRC(1);
+    attachInterruptVector(IRQ_GPT2, adc_isr);
+    NVIC_SET_PRIORITY(IRQ_GPT2, ADC_PRIORITY);
+    NVIC_ENABLE_IRQ(IRQ_GPT2);
+    for (int k = 0; k < M_PINS; k++) {
+        pinMode(comparator_pin[k], OUTPUT);
+        digitalWriteFast(comparator_pin[k], LOW);
+        pin_set[k] = portSetRegister(comparator_pin[k]);
+        pin_clear[k] = portClearRegister(comparator_pin[k]);
+        pin_mask[k] = digitalPinToBitMask(comparator_pin[k]);
+    }
+    analogWriteResolution(PWM_BITS);
+    for (int c = 0; c < 4; c++) {
+        analogWriteFrequency(output_pin[c], PWM_HZ);
+        analogWrite(output_pin[c], 1 << (PWM_BITS - 1));
+    }
+}
+
+// the scope outputs follow their channels' codes, about every 10 µs
+static void outputs_poll()
+{
+    static uint32_t last;
+    if (cycles() - last < F_CPU_ACTUAL / 100000)
+        return;
+    last = cycles();
+    for (int c = 0; c < 4; c++)
+        analogWrite(output_pin[c], m_dac(&mach, c) >> (16 - PWM_BITS));
+}
+
 // ---- frames ----
 
 static void frame_isr()
 {
     PIT_TFLG0 = 1;
     uint32_t a = cycles();
+    uint32_t f = a;
     m_frame(&mach);
-    uint32_t c = cycles() - a;
+    uint32_t c = cycles() - f;         // the engine's own clocks, as the Arty's ReadLastClocks
+    pins_out();
     mach.last_clocks = c;
     if (c > mach.max_clocks)
         mach.max_clocks = c;
-    if (PIT_TFLG0)                     // the next period began before this frame ended
-        mach.late++;
+    uint32_t all = cycles() - a;
+    mach.irq_last = all;
+    if (all > mach.irq_max)
+        mach.irq_max = all;
+    if (PIT_TFLG0) {                   // the next period began before this frame ended: it is skipped, so
+        mach.late++;                   // the loop and USB keep their time (the frames fall behind, counted)
+        PIT_TFLG0 = 1;
+    }
     asm volatile("dsb");
 }
 
@@ -95,6 +243,7 @@ static void run_steps()
         mach.steps--;
         uint32_t a = cycles();
         m_frame(&mach);
+        pins_out();
         uint32_t c = cycles() - a;
         mach.last_clocks = c;
         if (c > mach.max_clocks)
@@ -108,6 +257,7 @@ static void reset_engine()
     timer_set(0);
     noInterrupts();
     m_init(&mach);
+    pins_out();                                    // the maps are off: the comparator pins low
     interrupts();
 }
 
@@ -132,6 +282,135 @@ static void answer(uint8_t cmd, uint8_t status)
 {
     tx[4] = status;
     send(cmd, 1);
+}
+
+// ---- the startup patch: "FPAT", version 1, length, CRC-32 of the records, then the records (address 2,
+// data 8), as on the Arty; a file in the program flash ----
+
+#define PATCH_MAX   0x40000u          // header and records: 26,000 writes (the IDE's are a few hundred)
+#define PATCH_MAGIC 0x54415046u       // "FPAT"
+#define PATCH_FILE  "/patch.fpat"
+#define FS_BYTES    (512u * 1024)     // the program flash's file system
+
+static LittleFS_Program fs;
+static bool fs_ok;
+DMAMEM static uint8_t patch[PATCH_MAX];
+static uint32_t patch_len;
+
+static uint32_t crc32(const uint8_t *p, uint32_t n)
+{
+    uint32_t c = 0xFFFFFFFFu;
+    while (n--) {
+        c ^= *p++;
+        for (int k = 0; k < 8; k++)
+            c = (c & 1) ? (c >> 1) ^ 0xEDB88320u : c >> 1;
+    }
+    return ~c;
+}
+
+// the stored patch's header, when there is one
+static bool patch_header(uint8_t *h)
+{
+    if (!fs_ok)
+        return false;
+    File f = fs.open(PATCH_FILE, FILE_READ);
+    if (!f)
+        return false;
+    bool ok = f.read(h, 16) == 16 && get32(h) == PATCH_MAGIC && get32(h + 4) == 1 && get32(h + 8) <= PATCH_MAX - 16
+              && get32(h + 8) % 10 == 0 && f.size() == 16 + get32(h + 8);
+    f.close();
+    return ok;
+}
+
+// the stored patch's writes, after an engine reset; true when there was one
+static bool run_patch()
+{
+    uint8_t h[16];
+    if (!patch_header(h))
+        return false;
+    uint32_t len = get32(h + 8);
+    File f = fs.open(PATCH_FILE, FILE_READ);
+    bool ok = f && f.read(patch, 16 + len) == (int)(16 + len) && crc32(patch + 16, len) == get32(h + 12);
+    if (f)
+        f.close();
+    if (!ok)
+        return false;
+    reset_engine();
+    for (uint32_t k = 0; k < len; k += 10)
+        write_reg(get16(patch + 16 + k), (uint64_t)get32(patch + 22 + k) << 32 | get32(patch + 18 + k));
+    return true;
+}
+
+static void startup_patch(const uint8_t *p, uint32_t n)
+{
+    uint8_t *o = tx + 5;
+    if (n < 1) { answer(0x0A, BAD_LENGTH); return; }
+    switch (p[0]) {
+    case 1:                                        // begin: the records' length
+        if (n != 5 || get32(p + 1) % 10 || get32(p + 1) > PATCH_MAX - 16) { answer(0x0A, BAD_LENGTH); return; }
+        patch_len = get32(p + 1);
+        answer(0x0A, OK);
+        return;
+    case 2: {                                      // data at an offset into the records
+        if (n < 5) { answer(0x0A, BAD_LENGTH); return; }
+        uint32_t at = get32(p + 1), k = n - 5;
+        if (at + k > patch_len) { answer(0x0A, BAD_ADDRESS); return; }
+        memcpy(patch + 16 + at, p + 5, k);
+        answer(0x0A, OK);
+        return;
+    }
+    case 3: {                                      // commit: write the file, read it back
+        if (n != 5) { answer(0x0A, BAD_LENGTH); return; }
+        uint32_t crc = crc32(patch + 16, patch_len);
+        if (crc != get32(p + 1)) { answer(0x0A, BAD_CRC); return; }
+        put32(patch, PATCH_MAGIC);
+        put32(patch + 4, 1);
+        put32(patch + 8, patch_len);
+        put32(patch + 12, crc);
+        uint32_t total = 16 + patch_len;
+        if (!fs_ok) { answer(0x0A, FLASH_FAILED); return; }
+        File f = fs.open(PATCH_FILE, FILE_WRITE_BEGIN);
+        bool ok = f && f.write(patch, total) == total;
+        if (f) {
+            f.truncate(total);
+            f.close();
+        }
+        if (ok) {
+            File r = fs.open(PATCH_FILE, FILE_READ);
+            ok = r && r.size() == total;
+            for (uint32_t at = 0; ok && at < total; at += 256) {
+                uint8_t back[256];
+                uint32_t k = total - at < 256 ? total - at : 256;
+                ok = r.read(back, k) == (int)k && memcmp(back, patch + at, k) == 0;
+            }
+            if (r)
+                r.close();
+        }
+        answer(0x0A, ok ? OK : FLASH_FAILED);
+        return;
+    }
+    case 4:                                        // clear
+        if (fs_ok && fs.exists(PATCH_FILE))
+            fs.remove(PATCH_FILE);
+        answer(0x0A, fs_ok && !fs.exists(PATCH_FILE) ? OK : FLASH_FAILED);
+        return;
+    case 5: {                                      // info
+        uint8_t h[16];
+        int stored = patch_header(h);
+        o[0] = (uint8_t)stored;
+        put32(o + 1, stored ? get32(h + 8) : 0);
+        put32(o + 5, stored ? get32(h + 12) : 0);
+        tx[4] = OK;
+        send(0x0A, 10);
+        return;
+    }
+    case 6:                                        // run the stored patch now, as at power-up
+        answer(0x0A, run_patch() ? OK : FLASH_FAILED);
+        return;
+    default:
+        answer(0x0A, UNKNOWN);
+        return;
+    }
 }
 
 static void message(uint8_t cmd, const uint8_t *p, uint32_t n)
@@ -208,6 +487,9 @@ static void message(uint8_t cmd, const uint8_t *p, uint32_t n)
         send(cmd, total * 4 + 1);
         return;
     }
+    case 0x0A:
+        startup_patch(p, n);
+        return;
     default:
         answer(cmd, UNKNOWN);
         return;
@@ -241,8 +523,11 @@ void setup()
     attachInterruptVector(IRQ_PIT, frame_isr);
     NVIC_SET_PRIORITY(IRQ_PIT, 0);
     NVIC_ENABLE_IRQ(IRQ_PIT);
+    outside_init();
     link_init(&ops, 50000);                        // 50 ms (link.h)
     Serial.begin(115200);                          // USB: the rate is ignored
+    fs_ok = fs.begin(FS_BYTES);
+    run_patch();                                   // a stored patch starts computing at once
 }
 
 void loop()
@@ -259,4 +544,5 @@ void loop()
     }
     link_poll(now_us());
     run_steps();
+    outputs_poll();
 }

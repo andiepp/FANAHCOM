@@ -7,6 +7,9 @@
 //   dotnet run --project tools/BoardCheck -- <port> io          the outside world (4.10) with nothing wired: inputs, DAC codes, a comparator pin
 //   dotnet run --project tools/BoardCheck -- <port> stream      the stream (4.11) at 40 kS/s against the model, sample for sample, nothing lost
 //   dotnet run --project tools/BoardCheck -- <port> patch       the startup patch (4.11): store, read back, run as at power-up, clear
+//   dotnet run --project tools/BoardCheck -- <port> patch keep  the same, but the patch stays in the flash (for a real power-up)
+//   dotnet run --project tools/BoardCheck -- <port> patch status  after a power-up: what the flash holds, and whether it runs (no reset)
+//   dotnet run --project tools/BoardCheck -- <port> patch clear   the flash without a startup patch
 //   dotnet run --project tools/BoardCheck -- <port> keys [s]    switches, buttons, RGB LEDs (6.11): LED codes, then the keys by hand
 //   dotnet run --project tools/BoardCheck -- <port> accel [s] [g]  the MAX1000's accelerometer: presence, reading rate, each axis's mean and noise
 //   dotnet run --project tools/BoardCheck -- <port> tilt        the example "MAX1000: tilt the board" through the IDE's Board machine (board lying flat)
@@ -47,7 +50,7 @@ return args[1] switch
     "live" => Checks.Live(link, info.Profile),
     "io" => IoCheck.Run(link, info),
     "stream" => StreamCheck.Run(link, info),
-    "patch" => PatchCheck.Run(link, info),
+    "patch" => PatchCheck.Run(link, info, args.Length > 2 ? args[2] : ""),
     "keys" => KeysCheck.Run(link, info, args.Length > 2 ? double.Parse(args[2], CultureInfo.InvariantCulture) : 60),
     "accel" => AccelCheck.Run(link, info, args.Length > 2 ? double.Parse(args[2], CultureInfo.InvariantCulture) : 10,
                               args.Length > 3 ? int.Parse(args[3], CultureInfo.InvariantCulture) : 2),
@@ -764,8 +767,11 @@ static class IoCheck
         link.WriteAll(w);
         Thread.Sleep(100);
 
-        // every input converts: about 87 kS/s each on the Arty, 31 kS/s on the MAX1000 (1 MS/s, 4 conversions an input, 8 inputs)
-        double nominal = serial ? 1e6 / 32 : 87e3;
+        // every input converts: about 87 kS/s each on the Arty, 31 kS/s on the MAX1000 (1 MS/s, 4 conversions an input, 8 inputs);
+        // on the Teensy each ADC converts every 5 µs on its own timer, its inputs in turn: 5 on ADC1 (A0..A2, A5, A6:
+        // 40 kS/s), 4 on ADC2 (A3, A4, A7, A8: 50 kS/s); 45 kS/s with the same margins
+        bool software = profile.Engine == EngineKind.Software;
+        double nominal = serial ? 1e6 / 32 : software ? 45e3 : 87e3;
         var watch = Stopwatch.StartNew();
         var c0 = link.ReadBlock(H.InputMap, inputs);
         Thread.Sleep(300);
@@ -774,9 +780,10 @@ static class IoCheck
         for (int n = 0; n < inputs; n++)
         {
             double rate = (ushort)((c1[n] >> 16) - (c0[n] >> 16)) / dt;    // the count is 16 bits: wraps after 0.75 s (Arty)
-            double volts = (c1[n] & 0xFFFF) / 65536.0 * (serial || n < 6 ? 3.3 : 1.0);
+            bool atPin = serial || software || n < 6;
+            double volts = (c1[n] & 0xFFFF) / 65536.0 * (atPin ? 3.3 : 1.0);
             Check(rate > nominal * 0.6 && rate < nominal * 1.6, string.Create(CultureInfo.InvariantCulture,
-                $"A{n}: {rate / 1e3:0.0} kS/s, result {c1[n] & 0xFFFF:X4} ({volts:0.000} V {(serial || n < 6 ? "at the pin" : "between the pins")})"));
+                $"A{n}: {rate / 1e3:0.0} kS/s, result {c1[n] & 0xFFFF:X4} ({volts:0.000} V {(atPin ? "at the pin" : "between the pins")})"));
         }
 
         // the slot holds the result as Q2.30 (read right after the result: an open input wanders a little)
@@ -808,7 +815,9 @@ static class IoCheck
         }
         var others = link.ReadBlock(H.PinMap + 1, pins - 1);
         Check(mapOk && high > reads / 5 && high < reads * 4 / 5 && others.All(x => (x >> 16 & 1) == 0),
-            serial ? $"pin D12 on C1: high in {high} of {reads} reads; D13 low" : $"pin IO4 on C1: high in {high} of {reads} reads; IO5..IO7 low");
+            serial ? $"pin D12 on C1: high in {high} of {reads} reads; D13 low"
+            : software ? $"pin 28 on C1: high in {high} of {reads} reads; pins 29..31 low"
+            : $"pin IO4 on C1: high in {high} of {reads} reads; IO5..IO7 low");
 
         link.WriteOne(H.Mode, (ulong)Mode.IC);
         Console.WriteLine($"{(errors == 0 ? "ALL PASS" : "FAILED")}: outside world, {errors} failures");
@@ -898,12 +907,31 @@ static class StreamCheck
 /// <summary>The startup patch (design 4.11): stored, read back, run as at power-up, then the flash as before.</summary>
 static class PatchCheck
 {
-    public static int Run(BoardLink link, BoardInfo info)
+    public static int Run(BoardLink link, BoardInfo info, string option = "")
     {
         if (!info.CanStorePatch)
         {
             Console.WriteLine($"FAIL firmware {info.FirmwareText} keeps no startup patch");
             return 1;
+        }
+        if (option == "clear")
+        {
+            link.ClearStartupPatch();
+            bool gone = !link.ReadStartupPatchInfo().Stored;
+            Console.WriteLine($"{(gone ? "PASS" : "FAIL")} cleared: the flash holds no startup patch");
+            return gone ? 0 : 1;
+        }
+        if (option == "status")
+        {
+            // after a power-up: the stored patch runs on its own (nothing reset, nothing written)
+            var info0 = link.ReadStartupPatchInfo();
+            var a = link.ReadRanges([(H.ReadStatus, 3)]);
+            Thread.Sleep(1000);
+            var b = link.ReadRanges([(H.ReadStatus, 3)]);
+            bool runs = info0.Stored && b[1] > a[1];
+            Console.WriteLine($"{(runs ? "PASS" : "FAIL")} the flash holds {(info0.Stored ? $"a startup patch, {info0.Length / 10} writes, CRC-32 {info0.Crc:X8}" : "no startup patch")}; " +
+                              $"frames {a[1]:N0} -> {b[1]:N0} in 1 s, mode {(Mode)(b[0] & 3)}");
+            return runs ? 0 : 1;
         }
         int errors = 0;
         void Check(bool ok, string what)
@@ -915,6 +943,8 @@ static class PatchCheck
         Console.WriteLine($"the flash holds {(before.Stored ? $"a startup patch, {before.Length / 10} writes, CRC-32 {before.Crc:X8}" : "no startup patch")}");
 
         var doc = ExampleLibrary.All.First(x => x.Title == "Lorenz attractor").Build();
+        doc.Profile = info.Profile;      // the board's table words and frame
+        double frameRate = PanelCompiler.Build(doc).Table!.Formats.FrameRate;
         var run = new RunSettings { IcSeconds = 0.01, OpSeconds = 0.5, Mode = RunMode.Repetitive };
         var (writes, error) = StartupPatch.Build(doc, RunMode.Repetitive, run, Mode.IC);
         Check(writes is not null, $"Lorenz attractor in REP as a startup patch: {writes?.Count ?? 0} writes {error}");
@@ -949,10 +979,12 @@ static class PatchCheck
         }
         var s1 = link.ReadRanges([(H.ReadStatus, 3)]);
         double rate = (s1[1] - s0[1]) / 1.0;   // frames over about 1 s
-        Check(sawOp && rate > 5e5, $"the stored patch runs: frames advance ({(s1[1] - s0[1]):N0} in about 1 s), OP {(sawOp ? "seen" : "not seen")}, IC {(sawIc ? "seen" : "not seen")}");
+        Check(sawOp && rate > frameRate / 2, $"the stored patch runs: frames advance ({(s1[1] - s0[1]):N0} in about 1 s), OP {(sawOp ? "seen" : "not seen")}, IC {(sawIc ? "seen" : "not seen")}");
         Check(codes.Max() - codes.Min() > 5000, $"output A (Lorenz X) moves: codes {codes.Min()}..{codes.Max()} in 40 reads");
 
-        if (!before.Stored)
+        if (option == "keep")
+            Console.WriteLine("note: the patch stays in the flash (patch status after a power-up, patch clear to remove it)");
+        else if (!before.Stored)
         {
             link.ClearStartupPatch();
             Check(!link.ReadStartupPatchInfo().Stored, "cleared again: the flash holds no startup patch, as before");

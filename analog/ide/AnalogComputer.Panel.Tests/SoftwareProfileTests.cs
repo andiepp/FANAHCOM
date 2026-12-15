@@ -54,5 +54,30 @@ public class SoftwareProfileTests(ITestOutputHelper output)
         Assert.False(info.CanStream);
         Assert.False(info.CanStorePatch);       // from wrapper level 2.0 (stage 3)
         Assert.Equal("TEENSY 4.1", BoardSupport.BoardName(Teensy));
+        // stage 3: the outside world and the startup patch at wrapper level 2.0; no board package, no codec
+        var stage3 = info with { WrapperVersion = HardwareImage.OutsideWorldVersion };
+        Assert.True(stage3.CanStorePatch);
+        Assert.False(stage3.IsHybrid);
+        Assert.True(stage3.WrapperVersion < HardwareImage.BoardSupportVersion);
+    }
+
+    [Fact]
+    public void AStoredPatchCarriesTheTeensysOwnTableWords()
+    {
+        var doc = ExampleLibrary.All.First(x => x.Title.StartsWith("Lorenz")).Build();
+        doc.Profile = Teensy;
+        var run = new RunSettings { IcSeconds = 0.01, OpSeconds = 1, Mode = RunMode.Repetitive };
+        var (w, error) = StartupPatch.Build(doc, RunMode.Repetitive, run, Mode.IC);
+        Assert.True(w is not null, error);
+        var table = PanelCompiler.Build(doc).Table!;
+        // the software engine's element and term words in bank 0, as the profile loads them
+        Assert.Equal(Teensy.Load(table, 0).Select(x => (x.Address, x.Data)),
+                     w!.Take(Teensy.Load(table, 0).Count).Select(x => (x.Address, x.Data)));
+        Assert.Contains(w, x => x.Address == SoftwareImage.Element);
+        Assert.Contains(w, x => x.Address == SoftwareImage.TermWords);
+        // all nine inputs and four comparator pins mapped (off where the patch has no A or C), the Teensy's period
+        Assert.Equal(Teensy.AnalogInputs, w.Count(x => x.Address >= HardwareImage.InputMap && x.Address < HardwareImage.InputMap + 9));
+        Assert.Equal(Teensy.ComparatorPins, w.Count(x => x.Address >= HardwareImage.PinMap && x.Address < HardwareImage.PinMap + 4));
+        Assert.Contains(w, x => x.Address == HardwareImage.Period && x.Data == (ulong)Teensy.PeriodClocks(table));
     }
 }

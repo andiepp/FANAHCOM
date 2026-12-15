@@ -97,6 +97,14 @@ void m_write(ac_machine_t *m, uint32_t a, uint64_t d)
         else if (f == 2) gen->wave = (uint8_t)d;
         return;
     }
+    if (a >= M_INPUT_MAP && a < M_INPUT_MAP + M_INPUTS) {
+        m->input_map[a - M_INPUT_MAP] = (uint32_t)d;
+        return;
+    }
+    if (a >= M_PIN_MAP && a < M_PIN_MAP + M_PINS) {
+        m->pin_map[a - M_PIN_MAP] = (uint32_t)d & 0x1FF;
+        return;
+    }
     switch (a) {
     case M_MODE:          if (d <= AC_HOLD) ac_set_mode(e, (int)d); return;
     case M_IC_FRAMES:     m->ic_frames = (int64_t)d; return;
@@ -135,6 +143,12 @@ void m_write(ac_machine_t *m, uint32_t a, uint64_t d)
 uint64_t m_read(const ac_machine_t *m, uint32_t a)
 {
     const ac_engine_t *e = &m->e;
+    if (a >= M_INPUT_MAP && a < M_INPUT_MAP + M_INPUTS)
+        return m->input_result[a - M_INPUT_MAP] | (uint32_t)m->input_count[a - M_INPUT_MAP] << 16;
+    if (a >= M_PIN_MAP && a < M_PIN_MAP + M_PINS)
+        return m->pin_map[a - M_PIN_MAP] | (uint32_t)m_pin(m, (int)(a - M_PIN_MAP)) << 16;
+    if (a >= M_READ_DAC && a < M_READ_DAC + 4)
+        return m_dac(m, (int)(a - M_READ_DAC));
     if (a >= M_READ_CAPTURE) {
         uint32_t o = a - M_READ_CAPTURE, c = o >> 12, i = o & 0xFFF;
         return c < 4 ? m->capture[c][i] : 0;
@@ -164,6 +178,8 @@ uint64_t m_read(const ac_machine_t *m, uint32_t a)
     case M_READ_LAST:       return m->last_clocks;
     case M_READ_MAX:        return m->max_clocks;
     case M_READ_LATE:       return m->late;
+    case M_READ_IRQ_LAST:   return m->irq_last;
+    case M_READ_IRQ_MAX:    return m->irq_max;
     case M_READ_CAP_STATUS:
         return (uint64_t)(m->cap_count & 0x1FFF) | (uint64_t)m->cap_state << 16 | (uint64_t)m->cap_timed_out << 18;
     case M_READ_CAP_TRIG:   return (uint64_t)m->cap_trigger;
@@ -213,4 +229,31 @@ void m_frame(ac_machine_t *m)
 {
     ac_frame(&m->e);
     capture(m);
+}
+
+void m_input(ac_machine_t *m, int n, uint16_t result)
+{
+    m->input_result[n] = result;
+    m->input_count[n]++;
+    uint32_t map = m->input_map[n];
+    if (map & 0x100) {
+        int32_t v = (int32_t)result - (int32_t)(map >> 16);
+        if (v > 40960) v = 40960;
+        if (v < -40960) v = -40960;
+        m->e.values[map & 0xFF] = v * 32768;
+    }
+}
+
+int m_pin(const ac_machine_t *m, int k)
+{
+    uint32_t map = m->pin_map[k];
+    return (map & 0x100) ? m->e.decision[map & 0xFF] : 0;
+}
+
+uint16_t m_dac(const ac_machine_t *m, int c)
+{
+    int64_t x = m->e.values[m->cap_slots[c]];
+    int64_t s = (x - (x >> 2)) + ((x >> 4) - (x >> 6)) + (x >> 8);
+    int64_t q = s >> 15;
+    return (uint16_t)(q > 32767 ? 65535 : q < -32767 ? 1 : q + 32768);
 }

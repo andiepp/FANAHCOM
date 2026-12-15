@@ -1,4 +1,4 @@
-# FANAHCOM on the Teensy 4.1: results of stages 1 and 2
+# FANAHCOM on the Teensy 4.1: results of stages 1 to 3
 
 **Measured 2026-12-15 (design/mcu-port.md, stages 1 and 2). Results for the user's review; the decisions
 they suggest (section 6) are proposals.**
@@ -159,3 +159,50 @@ later stages; if it comes back, the firmware's USB writes are the first suspect.
 The cost model's estimate for the examples (section 3) and what the board does agree: the longest frame
 `live` saw (with the first frame of a run and IC) is 690 … 1,360 clocks, below the period every time.
 How much of each period the interrupt's own vector leaves to the Forth core is measured in stage 4.
+
+## 9. Stage 3: the outside world
+
+| Part | Where | What it is |
+|---|---|---|
+| Registers | `mcu/engine/machine.c`, `machine.h` | the Arty wrapper's input map, pin map and DAC codes (level 2.0); the engine keeps each comparator's decision |
+| Firmware | `mcu/teensy41/fanahcom/fanahcom_main.cpp` | A0 … A8 on the two ADCs (their own 5 µs timer), the PWM scope outputs, the comparator pins, the startup patch in LittleFS (command 0x0A); pins and settings in design/mcu-port.md 7 |
+| IDE | `StartupPatch.cs` | a stored patch carries the board's own table words and period (it was the Arty's) |
+| BoardCheck | `io`, `patch` | the Teensy's rates, pins and messages; `patch keep`, `patch status` and `patch clear` for a real power-up |
+
+Results, all on 2026-12-15, inputs open:
+
+| Check | Result |
+|---|---|
+| Register machine, PC | 19 files and the outside world registers: all pass |
+| BoardCheck `io` | **all pass**: A0 … A8 at 39.9 kS/s (ADC1) and 49.9 kS/s (ADC2), each in its slot as the Arty converts it; DAC codes +1 → 59008, −1 → 6528, C1's ±1, A0's slot; pin 28 follows C1 (high in about half the reads of a 1234.5 Hz sine), 29 … 31 low |
+| BoardCheck `patch` | **all pass**: the Lorenz attractor in REP stored (710 bytes, 0.2 s) and read back, run as at power-up (output A moves), cleared |
+| Real power-up | `patch keep`, a reset by upload, `patch status`: the stored patch ran on its own (about 200,000 frames a second at 5 µs, in IC), then cleared |
+| BoardCheck `vectors`, `live`, `machine` | all pass again; `live` with **no late frame** in 16 examples |
+| Unit tests | 172 (1 new: a stored patch with the Teensy's words): all pass |
+
+What the stage changed on the way:
+
+- **The core's ADC setting took about 10 µs a conversion** (the asynchronous clock halved, the long
+  sample): 20 … 25 kS/s an input. With the clock undivided and the short sample, a conversion takes
+  well under 5 µs.
+- **Conversions in the frame interrupt cost the frames too much.** Reading a result and starting the
+  next conversion took 200 … 300 clocks a frame (a peripheral access is tens of clocks); at 2 µs, three
+  examples ran late in `live` and the link stopped once. The ADCs now have their own timer below the
+  frame's priority, and convert only the inputs whose map is on.
+- **A bank switch cleared all 256 lamps and peaks** (about 700 clocks in one frame): now only the slots
+  the old bank used. The longest frame of a 2 µs example fell by about 300 clocks.
+- **The comparator pins are written only when they change** (a GPIO write is about 25 clocks).
+- **A late frame skips the period** it ran into (design/mcu-port.md 4.3).
+
+The frame interrupt against the engine's own clocks, every vector table at its frame with all nine
+inputs mapped (1 s, the last and the longest frame):
+
+| Frame | Tables | Engine, last | Interrupt, last | Interrupt, longest | Period |
+|---|---|---|---|---|---|
+| 2 µs | 9 examples | 360 … 550 | 460 … 680 | 850 … 1,080 | 1,200 |
+| 5 µs | 7 examples | 630 … 920 | 750 … 1,030 | 1,100 … 1,400 | 3,000 |
+| 10 µs | 2 random patches | 3,320 | 3,440 | 3,800 | 6,000 |
+| 20 µs | the whole machine | 7,760 | 7,870 | 8,200 | 12,000 |
+
+The cost model's interrupt figure went from 350 to 450 clocks. Lotka-Volterra and the bouncing ball
+move from 2 to 5 µs with it: at 2 µs they still ran one frame late in 500,000 now and then.

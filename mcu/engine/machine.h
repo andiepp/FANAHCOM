@@ -19,6 +19,9 @@ extern "C" {
 #define M_FUNCTIONS       4
 #define M_POINTS          1025
 #define M_CAPTURE_SAMPLES 4096
+#define M_INPUTS          9               /* A0..A8 */
+#define M_PINS            4               /* comparator pins (the Arty's IO4..IO7) */
+#define M_ZERO_CODE       0x8000
 
 /* write addresses (HardwareImage, SoftwareImage) */
 #define M_VALUE           0x0000
@@ -54,9 +57,16 @@ extern "C" {
 #define M_READ_LATE       0x0305
 #define M_READ_CAP_STATUS 0x0306
 #define M_READ_CAP_TRIG   0x0307
+#define M_READ_IRQ_LAST   0x0308          /* the Teensy's own: the whole frame interrupt's clocks (inputs, frame, pins) */
+#define M_READ_IRQ_MAX    0x0309
 #define M_READ_STATE      0x0310
 #define M_READ_PHASE      0x0320
 #define M_READ_CAPTURE    0x8000
+
+/* the outside world (the Arty wrapper's, design 4.10) */
+#define M_INPUT_MAP       0xF000          /* + n: write [7:0] slot, [8] on, [31:16] zero code; read [15:0] result, [31:16] count */
+#define M_PIN_MAP         0xF010          /* + k: write [7:0] a comparator's output slot, [8] on; read [8:0], [16] the pin */
+#define M_READ_DAC        0xF020          /* + c: [15:0] the output code of the capture's channel c */
 
 typedef struct {
     ac_engine_t e;
@@ -71,6 +81,7 @@ typedef struct {
     uint32_t period;              /* clocks per frame, 0: frames only on Step */
     uint32_t steps;               /* frames still to compute for Step */
     uint32_t last_clocks, max_clocks, late;
+    uint32_t irq_last, irq_max;   /* the firmware's frame interrupt, everything in it */
 
     /* the capture (CaptureModel) */
     uint8_t cap_slots[4];
@@ -79,6 +90,12 @@ typedef struct {
     int64_t cap_decimation, cap_timeout, cap_phase, cap_waited, cap_trigger;
     int32_t cap_prev_a;
     uint32_t capture[4][M_CAPTURE_SAMPLES];
+
+    /* the outside world: the firmware converts, the machine keeps the maps and the results */
+    uint32_t input_map[M_INPUTS];
+    uint16_t input_result[M_INPUTS];
+    uint16_t input_count[M_INPUTS];
+    uint32_t pin_map[M_PINS];
 } ac_machine_t;
 
 /* A fresh machine: no table, IC, step mode, the capture off (the Arty's engine reset). */
@@ -87,6 +104,13 @@ void m_write(ac_machine_t *m, uint32_t address, uint64_t data);
 uint64_t m_read(const ac_machine_t *m, uint32_t address);
 /* One frame and the capture after it. */
 void m_frame(ac_machine_t *m);
+
+/* A conversion of input n (16 bits, 0x8000 the middle): into its slot when its map is on (between frames). */
+void m_input(ac_machine_t *m, int n, uint16_t result);
+/* Comparator pin k: its comparator's last decision, 0 when off. */
+int m_pin(const ac_machine_t *m, int k);
+/* The output code of channel c (A..D): its capture slot's value, -1.25..+1.25 MU on 1..65535 (HardwareImage.DacCode). */
+uint16_t m_dac(const ac_machine_t *m, int c);
 
 #ifdef __cplusplus
 }

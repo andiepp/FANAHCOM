@@ -24,8 +24,9 @@ public static class SoftwareImage
     public const int FrameOverhead = 36;
     public const int TermClocks = 10;
 
-    /// <summary>Entering and leaving the frame's interrupt, beyond the engine's own work (stage 1: 350 … 600).</summary>
-    public const int InterruptClocks = 350;
+    /// <summary>The frame's interrupt beyond the engine's own work: entering and leaving it, an ADC conversion
+    /// into its slot, the comparator pins, the capture (stage 3: about 370 measured, design/mcu-results.md 9).</summary>
+    public const int InterruptClocks = 450;
 
     /// <summary>The share of each period the engine may take: the rest is the Forth core's, USB's and the firmware's.</summary>
     public const double Share = 0.8;
