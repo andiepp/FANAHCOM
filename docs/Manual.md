@@ -55,8 +55,9 @@ analog pins can be tried on the PC alone.
 | Line in and line out | A **Digilent Pmod I2S2** on header JA, its jumper JP1 in *SLV* (section 10.5) |
 | The entry board, without Forth | A Trenz Electronic **MAX1000** running FANACOM, and the Intel Quartus Prime Lite programmer (chapter 11) |
 
-The release on GitHub has three files: the board archive (`FANAHCOM-Board-…zip`, the boot
-image and the script that writes it), the IDE (`FANAHCOM-IDE-…-win-x64.zip`, with the Python
+The release on GitHub has four files: the board archives (`FANAHCOM-Board-…zip` for the
+Arty Z7-20 and `FANAHCOM-Board-PYNQ-Z2-…zip` for the PYNQ-Z2, each the boot image and the
+script that writes it), the IDE (`FANAHCOM-IDE-…-win-x64.zip`, with the Python
 package, the examples and this manual) and this manual as a PDF.
 
 ### About this manual
@@ -121,7 +122,7 @@ option `pynq-z2` (chapter 27); everything else in this manual applies, with thes
 | Part | On the PYNQ-Z2 |
 |---|---|
 | Boot jumper | **JP1** instead of JP4: JTAG for writing the flash, QSPI to start FANAHCOM. On SD it starts whatever the microSD card holds (the PYNQ Linux image, for example), so the card can stay in its slot |
-| Writing the flash | `.\program_flash.ps1 -Board pynq-z2` with the PYNQ-Z2's boot image; shut down a running Linux before switching the board off |
+| Writing the flash | `.\program_flash.ps1 -Board pynq-z2` in the unpacked `FANAHCOM-Board-PYNQ-Z2-…zip`; shut down a running Linux before switching the board off |
 | Analog inputs A6 … A8 | there are no pins A6 … A11 on the shield; the three pairs reach the Raspberry Pi header (pins 24/22, 12/32, 36/38) without the shield's protection: 0 … 1 V only, or leave them unused |
 | Audio output | none: the board has no PWM audio amplifier (its own audio jacks belong to an ADAU1761 codec, which FANAHCOM does not use); line in and line out work with the Pmod I2S2 on JA |
 | Pins 26 … 41 | no inner shield row: pins 28 … 41 are on the Raspberry Pi header (pins 8, 11, 13, 15, 19, 21, 23, 16, 10, 18, 33, 35, 37, 40); pins 26 and 27 do not exist |

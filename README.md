@@ -56,6 +56,10 @@ The [releases page](https://github.com/andiepp/FANAHCOM/releases) has:
   own .NET runtime), with the Python package, the examples and the manual;
 - **FANAHCOM-Manual-1.1.pdf**: the user manual.
 
+FANAHCOM also runs on a TUL **PYNQ-Z2** (the same Zynq-7020; no PWM audio, no analog inputs
+A6 … A11, manual section 2.3). Its boot image comes as **FANAHCOM-Board-PYNQ-Z2-…zip** from the
+next release on; until then build it with the board option `pynq-z2`.
+
 ## Examples
 
 `examples/` has three problems, each as a patch with a Forth program and a Python script that

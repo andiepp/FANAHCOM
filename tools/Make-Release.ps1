@@ -4,9 +4,11 @@
 #                                       python\fanahcom (the package), examples\, README.txt
 #   FANAHCOM-Board-<version>.zip        BOOT.bin for the Arty Z7-20's QSPI flash, fsbl.elf,
 #                                       program_flash.ps1, README.txt
+#   FANAHCOM-Board-PYNQ-Z2-<version>.zip  the same for the TUL PYNQ-Z2 (design/pynq-z2.md)
 #   FANAHCOM-Manual-<version>.pdf
 # Usage (from the FANAHCOM folder): .\tools\Make-Release.ps1
-# Needs the boot image (hybrid/sw/build_boot.ps1) and the manual (tools/Build-Manual.py).
+# Needs both boot images (hybrid/sw/build_boot.ps1, and with -Board pynq-z2) and the manual
+# (tools/Build-Manual.py).
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $proj = Join-Path $root 'analog\ide\AnalogComputer.Ide\AnalogComputer.Ide.csproj'
@@ -15,7 +17,9 @@ $version = $full -replace '\.0$', ''                    # 1.0.0 -> 1.0
 $out = Join-Path $root 'release'
 $manual = Join-Path $root 'docs\Manual.pdf'
 $boot = Join-Path $root 'hybrid\build\boot'
-foreach ($f in $manual, (Join-Path $boot 'BOOT.bin'), (Join-Path $boot 'fsbl.elf')) {
+$bootPynq = Join-Path $root 'hybrid\build\pynq-z2\boot'
+foreach ($f in $manual, (Join-Path $boot 'BOOT.bin'), (Join-Path $boot 'fsbl.elf'),
+               (Join-Path $bootPynq 'BOOT.bin'), (Join-Path $bootPynq 'fsbl.elf')) {
     if (-not (Test-Path $f)) { throw "missing $f" }
 }
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
@@ -36,7 +40,8 @@ FANAHCOM $version, the FPGA hybrid computer: the IDE for Windows 10/11 (64 bit)
 
 Start FANAHCOM.exe; it needs no installation. F1 opens the manual (FANAHCOM-Manual.pdf),
 in the IDE and in its Forth window. The board needs FANAHCOM in its flash
-(FANAHCOM-Board-$version.zip).
+(FANAHCOM-Board-$version.zip for the Arty Z7-20, FANAHCOM-Board-PYNQ-Z2-$version.zip for the
+PYNQ-Z2).
 
 python\fanahcom  the Python package; the IDE's Python window uses it from here. For scripts
                  outside the IDE: put this python folder on PYTHONPATH (needs numpy).
@@ -47,11 +52,21 @@ https://github.com/andiepp/FANAHCOM - Dr. Andreas Eppinger - MIT licence
 Copy-Item (Join-Path $root 'LICENSE') (Join-Path $ide 'LICENSE.txt')
 Compress-Archive -Path (Join-Path $ide '*') -DestinationPath (Join-Path $out "FANAHCOM-IDE-$version-win-x64.zip")
 
-# the board
-$board = New-Item -ItemType Directory (Join-Path $out 'board')
-Copy-Item (Join-Path $boot 'BOOT.bin'), (Join-Path $boot 'fsbl.elf'), (Join-Path $root 'hybrid\sw\program_flash.ps1') $board
-$hash = (Get-FileHash (Join-Path $boot 'BOOT.bin') -Algorithm SHA256).Hash
-@"
+# the boards: one archive each, the boot image with the script that writes it
+function New-BoardArchive([string]$From, [string]$Folder, [string]$Zip, [string]$Readme) {
+    $dir = New-Item -ItemType Directory (Join-Path $out $Folder)
+    Copy-Item (Join-Path $From 'BOOT.bin'), (Join-Path $From 'fsbl.elf'), (Join-Path $root 'hybrid\sw\program_flash.ps1') $dir
+    $hash = (Get-FileHash (Join-Path $From 'BOOT.bin') -Algorithm SHA256).Hash
+    ($Readme + @"
+
+
+BOOT.bin SHA-256: $hash
+https://github.com/andiepp/FANAHCOM - Dr. Andreas Eppinger - MIT licence
+"@) | Set-Content -Encoding utf8 (Join-Path $dir 'README.txt')
+    Compress-Archive -Path (Join-Path $dir '*') -DestinationPath (Join-Path $out $Zip)
+}
+
+New-BoardArchive $boot 'board' "FANAHCOM-Board-$version.zip" @"
 FANAHCOM $version for the Digilent Arty Z7-20: firmware 2.1
 
 BOOT.bin holds the FPGA design (the analog machine, two HF32 Forth cores, the hybrid link)
@@ -64,11 +79,26 @@ SLV). To write it into the board's QSPI flash:
 3. Jumper JP4 on QSPI, switch the board off and on: LD0 lights, FANAHCOM runs.
 
 The saved Forth sources and the startup patch in the flash are kept.
+"@
 
-BOOT.bin SHA-256: $hash
-https://github.com/andiepp/FANAHCOM - Dr. Andreas Eppinger - MIT licence
-"@ | Set-Content -Encoding utf8 (Join-Path $board 'README.txt')
-Compress-Archive -Path (Join-Path $board '*') -DestinationPath (Join-Path $out "FANAHCOM-Board-$version.zip")
+New-BoardArchive $bootPynq 'board-pynq-z2' "FANAHCOM-Board-PYNQ-Z2-$version.zip" @"
+FANAHCOM $version for the TUL PYNQ-Z2: firmware 2.1
+
+BOOT.bin holds the FPGA design (the analog machine, two HF32 Forth cores, the hybrid link)
+and the ARM program, built for the PYNQ-Z2. Line in and line out need a Digilent Pmod I2S2 on
+Pmod header JA (its jumper JP1 in SLV); leave the Raspberry Pi header free, it shares JA's pins.
+The PYNQ-Z2 has no PWM audio output, no analog inputs A6..A11 and no pins 26, 27 (user manual,
+section 2.3). To write it into the board's QSPI flash:
+
+1. Jumper JP1 on JTAG, the PROG/UART USB port connected, the board switched on. A Linux on the
+   microSD card should be shut down before the board is switched off.
+2. PowerShell in this folder: .\program_flash.ps1 -Board pynq-z2
+   (needs AMD Vitis 2023.2; -Vitis <Vitis folder>\bin if it is not found). About 2-3 minutes.
+3. Jumper JP1 on QSPI, switch the board off and on: LD0 lights, FANAHCOM runs.
+   With JP1 on SD the board starts from the microSD card instead, which FANAHCOM leaves alone.
+
+The saved Forth sources and the startup patch in the flash are kept.
+"@
 
 Copy-Item $manual (Join-Path $out "FANAHCOM-Manual-$version.pdf")
 Get-ChildItem $out -File | Format-Table Name, Length
