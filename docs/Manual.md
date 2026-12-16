@@ -778,6 +778,8 @@ status line shows the Teensy 4.1, and the palette, the rack and the frames switc
 I2S2) and *MAX1000: tilt the board*. A patch whose frame cannot keep up with its period is not
 stopped: the frames fall behind (they are counted), and the board keeps answering.
 
+![The Lorenz attractor computed in real time on the Teensy 4.1: the plate names the board, its frames run at 200 kHz](images/teensy-lorenz.png)
+
 **Pins** (3.3 V only: no pin is 5 V tolerant):
 
 | Pins | Use |
@@ -803,6 +805,8 @@ its start-up line still reads *HF32 Forth on Arty Z7-20*. Everything of chapters
   the core out of any wait.
 - The saved source (up to 65,520 bytes, with autostart) and the stored name table are files in
   the Teensy's flash.
+
+![The parameter sweep (sweep.fs) run by the Teensy's Forth core: the table of the ten runs against the theory, and the runs on the scope](images/teensy-sweep.png)
 
 **When it stops answering.** The firmware has a watchdog: if it ever stops for 4 seconds, the
 Teensy restarts by itself and runs its startup patch and its saved source, as after a power-up.
