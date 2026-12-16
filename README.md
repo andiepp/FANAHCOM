@@ -44,6 +44,10 @@ print(r.peak["S1"], r.capture["S1"][:5])
     <td width="50%" align="center"><img src="docs/images/readme/line-rack.png" alt="Line in through a 1 kHz filter to line out, on the rack with the Pmod I2S2’s plates"><br><sub>Line in through a 1 kHz filter to line out, on the rack with the Pmod I2S2’s plates</sub></td>
     <td width="50%" align="center"><img src="docs/images/readme/lorenz.png" alt="The Lorenz attractor on the analog machine"><br><sub>The Lorenz attractor on the analog machine</sub></td>
   </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/images/readme/teensy-lorenz.png" alt="The Lorenz attractor computed in real time on a Teensy 4.1"><br><sub>The Lorenz attractor computed in real time on a Teensy 4.1</sub></td>
+    <td width="50%" align="center"><img src="docs/images/readme/teensy-sweep.png" alt="The parameter sweep run by the Teensy 4.1’s Forth core"><br><sub>The parameter sweep run by the Teensy 4.1’s Forth core</sub></td>
+  </tr>
 </table>
 
 ## Download
