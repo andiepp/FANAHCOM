@@ -1,6 +1,6 @@
-# FANAHCOM on the Teensy 4.1: results of stages 1 to 3
+# FANAHCOM on the Teensy 4.1: results of stages 1 to 4
 
-**Measured 2026-12-15 (design/mcu-port.md, stages 1 and 2). Results for the user's review; the decisions
+**Measured 2026-12-15 and 2026-12-16 (design/mcu-port.md, stages 1 to 4). Results for the user's review; the decisions
 they suggest (section 6) are proposals.**
 
 Dr. Andreas Eppinger
@@ -206,3 +206,49 @@ inputs mapped (1 s, the last and the longest frame):
 
 The cost model's interrupt figure went from 350 to 450 clocks. Lotka-Volterra and the bouncing ball
 move from 2 to 5 µs with it: at 2 µs they still ran one frame late in 500,000 now and then.
+
+## 10. Stage 4: the Forth core
+
+| Part | Where | What it is |
+|---|---|---|
+| Forth side | `mcu/teensy41/fanahcom/forth.cpp`, `fanahcom.h` | the HF32 simulator with the Arty's kernel image (`forth_image.h`, built by `build.ps1`), the terminal, the SOH requests, the saved source and the name table (command 0x0B) |
+| Simulator | `mcu/forth/hf32sim.c`, `src/hf32_config.h` | `ms@` and `us@` from the Teensy's own clocks (`HF32_MS_NOW`, `HF32_US_NOW`); the PC build keeps the counted values |
+| Watchdog | `fanahcom_main.cpp` | WDOG1, 4 s; the firmware's steps as CrashReport breadcrumbs; after a reset the terminal and the request `crash` say where it stopped |
+| IDE | `BoardLink.cs`, `HardwareImage.cs` | `IsHybrid` for the Teensy from wrapper level 2.1 (`TeensyForthVersion`); the Arty's gate is unchanged |
+| HybridCheck | `hybrid/tools/HybridCheck` | the patch compiled for the board it runs on (it used the Arty's frames); `--forth` shows the core's output as it comes |
+
+The firmware's `version` answer: firmware fanahcom 3.0, protocol 3, kernel 9217 words, cell 32, float
+32, cores 1, board teensy-4.1. The `board` request is refused (no board package before stage 5); a core
+number other than 0 is refused. The kernel's banner still names the Arty Z7-20 (the image is the
+Arty's, unchanged).
+
+Results, all on 2026-12-16:
+
+| Check | Result |
+|---|---|
+| Terminal | integers, floats, definitions, `ms@` over `1000 ms` (1,007), `words`, the stack, `mux` (marker `@0`), Ctrl-R |
+| HybridCheck | **pass**: the name table, D0 and `d!`, `pot!`, a single run (I1 = -0.17), overload, `I1 d!` refused |
+| Sweep | within 1e-5 of theory at every damping, as on the Arty |
+| Shooting | V(0) = 0.3698683, X(0.4 s) = 0.7500007: the Arty's value |
+| Plant | y = 0.5017 for a set point of 0.5 after 10 s, u = 0.4984 |
+| Real power-up | startup patch, name table (D0, X1) and a saved source with autostart stored; after unplugging: the patch computing, the names there, the source fed in (`last fed`); then all cleared |
+| Two-core words | `core#` 0, locks and `shared` as on the Arty; `send` fills the absent partner's mailbox (32 words, then it waits), `receive` waits until Ctrl-R (design/mcu-port.md 5.4) |
+| BoardCheck `io`, `patch`, `vectors`, `live`, `machine` | all pass with the core running |
+| PC | the C simulator against `hf32.py` (12 inputs equal), the register machine (19 files), 54 + 118 unit tests (1 changed: the Teensy is hybrid at 2.1) |
+
+What the stage changed on the way:
+
+- **A late frame did not skip its period** (stage 3's change). Clearing the timer's flag left the
+  interrupt pending in the NVIC, so the next frame still followed at once. A patch compiled for the
+  Arty's 2 µs ran back to back at the highest priority, and USB and the millisecond clock stopped: the
+  sweep hung after the restart, and the port timed out. The interrupt now clears its pending state
+  too and starts the period again. Check: the whole machine at 2 µs (about 8,000 clocks of 1,200), 63,574
+  frames late in 63,576, the terminal still answering.
+- **The watchdog** found it: the breadcrumbs showed the loop stuck in a register write while the frames
+  ran.
+- **The core's clock** was the simulator's step count (5.3 M instructions a second assumed); `ms` and
+  `ms@` now use the Teensy's millisecond counter.
+
+Memory: the kernel image (36,868 bytes, 487 words) in flash; the core's 128 KB, its input ring (64 KB),
+the source buffer and the name tables in RAM2; about 8 KB of RAM1 left for the stack.
+

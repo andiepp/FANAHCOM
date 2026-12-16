@@ -378,8 +378,13 @@ static uint32_t io_read(hf32_t *m, uint32_t k)
     case 2: return sh->leds;
     case 3: return m->buttons;
     case 4: return sh->rgb;
+#ifdef HF32_MS_NOW
+    case 5: return HF32_MS_NOW();                    /* a board build: the real milliseconds and microseconds */
+    case 6: return HF32_US_NOW();
+#else
     case 5: return m->ms;
     case 6: return (uint32_t)(m->steps / 50);       /* nominal: 50 instructions per us */
+#endif
     case 7: return m->core;
     }
     return 0;
@@ -637,10 +642,12 @@ void hf32_step(hf32_t *m)
     uint32_t ft = m->ft, fn = m->fs[m->fsp];
     uint32_t pc1 = (m->pc + 1) & 0x7FFF;
     m->steps++;
+#ifndef HF32_MS_NOW
     if (++m->ms_count == 100) {                      /* nominal timer: 1 ms per 100 instructions */
         m->ms_count = 0;
         m->ms++;
     }
+#endif
 
     if (insn & 0x80000000u) {
         m->dsp = (m->dsp + 1) & 31;

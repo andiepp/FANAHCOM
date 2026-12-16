@@ -30,8 +30,11 @@ public sealed record BoardInfo(uint Id, uint WrapperVersion, uint ClockHz, uint 
     public bool CanStorePatch => Firmware >= HardwareImage.StreamFirmware
                                  && (ProfileId != Teensy41Profile || WrapperVersion >= HardwareImage.OutsideWorldVersion);
 
-    /// <summary>FANAHCOM: the Forth cores share the board (design 3.5): wrapper 3.3, firmware 2.0 or later.</summary>
-    public bool IsHybrid => WrapperVersion >= HardwareImage.HybridVersion && Firmware >= HardwareImage.HybridFirmware;
+    /// <summary>FANAHCOM: the Forth cores share the board (design 3.5): wrapper 3.3, firmware 2.0 or later; the
+    /// Teensy 4.1's one core from its wrapper level 2.1 (design/mcu-port.md, stage 4).</summary>
+    public bool IsHybrid => ProfileId == Teensy41Profile
+        ? WrapperVersion >= HardwareImage.TeensyForthVersion
+        : WrapperVersion >= HardwareImage.HybridVersion && Firmware >= HardwareImage.HybridFirmware;
 }
 
 /// <summary>A batch of stream samples (command 0x08): four 16-bit channels each, 1 MU = 16,384.</summary>

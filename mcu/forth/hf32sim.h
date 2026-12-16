@@ -13,7 +13,8 @@
 
 #include <stdint.h>
 
-/* A board build sets its sizes (HF32_RX_SIZE, HF32_TX_SIZE, HF32_LINK_REGS) in hf32_config.h beside it. */
+/* A board build sets its sizes (HF32_RX_SIZE, HF32_TX_SIZE, HF32_LINK_REGS) in hf32_config.h beside it, and
+   may give the timer real time: HF32_MS_NOW() and HF32_US_NOW() for ms@ and us@ (else 100 and 50 instructions). */
 #if defined(__has_include)
 #if __has_include("hf32_config.h")
 #include "hf32_config.h"

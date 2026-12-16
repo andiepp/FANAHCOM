@@ -38,3 +38,4 @@ mcu/bench/teensy41/bench/src/*
 !mcu/bench/teensy41/bench/src/hf32_config.h
 mcu/teensy41/fanahcom/src/*
 !mcu/teensy41/fanahcom/src/ac_config.h
+!mcu/teensy41/fanahcom/src/hf32_config.h

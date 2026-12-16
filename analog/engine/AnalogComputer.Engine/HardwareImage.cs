@@ -102,6 +102,9 @@ public static class HardwareImage
     // FANAHCOM (design 3.5, 3.6): the hybrid link in the wrapper (3.3) and firmware 2.0 with the Forth cores
     public const uint HybridVersion = 0x00030003;
     public const uint HybridFirmware = 0x00020000;
+    /// <summary>The Teensy 4.1's own level with its Forth core (design/mcu-port.md, stage 4): above the outside
+    /// world's 2.0 and below the Arty's 3.x, which mean board support, the stream and the codec.</summary>
+    public const uint TeensyForthVersion = 0x00020001;
     public const int Stream = 0xF030;         // write: decimation (OP frames per sample, 0 off), empties the FIFO; read: [12:0] count, [31:16] lost
     public const int StreamSample = 0xF031;
 

@@ -134,6 +134,10 @@ its frame could starve USB. The cost model's interrupt figure is 450 clocks (fro
 interrupt, with the capture and the comparator pins, measured 100 … 210 clocks beyond the engine's
 own work (mcu-results.md, section 9).
 
+*Stage 4:* the skip did not work: the interrupt stayed pending in the NVIC, so the next frame still
+followed at once. The interrupt now clears that too and starts the period again (mcu-results.md,
+section 10). A watchdog (4 s) resets a firmware that stops anyway and reports where it was.
+
 ### 4.4 Board profile (proposal)
 
 A third engine kind, `EngineKind.Software`, with its own clock count (`SoftwareImage.FrameClocks`
@@ -203,14 +207,15 @@ programs (sweep, shooting, the PI controller every 10 ms) need far less than tha
 
 ### 5.4 One core (decision M3)
 
-The firmware has core 0 only. What that changes:
+The firmware has core 0 only. What that changes (*built in stage 4*):
 
-- the `version` answer reports one core (no `cores` line, as single-core firmware does); FANAHCOM's
-  Forth window already handles that (`BoardClient`: `Cores = 1`, input to core 0, status line "one
-  Forth core");
-- the kernel's two-core words (mailboxes to the other core, the shared RAM's partner, `mux`) have
-  no partner. Proposal: the simulator's core-count register reads 1 and the kernel's own checks
-  answer with an error, not a wait; stage 4 checks every word of the manual's "Two cores" section;
+- the `version` answer reports `cores 1`; FANAHCOM's Forth window takes that as one core (input to
+  core 0, status line "one Forth core"); `restart`, `input` and `status` refuse a core other than 0;
+- the kernel's two-core words keep the Arty's meaning, without a partner: `core#` reads 0; the eight
+  locks and the 4 KB `shared` work as on the Arty; `send` fills the other core's mailbox (32 words,
+  then it waits for room that never comes); `receive` waits for mail that never comes. Ctrl-R
+  restarts the core out of either. The proposal of an error instead of a wait was dropped: it would
+  change the Arty's kernel, which both boards share;
 - core 1's saved source and its copy of the name table go away; the flash keeps one source;
 - the hybrid link has one user, so its lock (lock 7) is never contended.
 
@@ -243,6 +248,10 @@ are. The hello reports the board's profile byte (as the MAX1000 does) and its ow
 line (3.0).
 
 The Ethernet port is not part of this draft; it could carry the same byte stream over TCP later.
+
+*Stage 4:* the Forth side is `forth.cpp` beside `fanahcom_main.cpp`. The wrapper level is 2.1: the IDE
+treats the Teensy as hybrid from there (the Arty's gate, wrapper 3.3 with firmware 2.0, is unchanged).
+The `board` request is refused until the board package of stage 5.
 
 ## 7. The outside world
 
@@ -317,7 +326,7 @@ Each stage is confirmed by the user before it starts.
    board.
 3. **Outside world.** *Done 2026-12-15: design/mcu-results.md, section 9.* Analog inputs, scope outputs, comparator pins, the startup patch in
    flash; BoardCheck `io`, `patch`. D0 … D7 moved to stage 4: the Forth core writes them.
-4. **Forth.** The simulated core in the firmware, D0 … D7, the hybrid link and the name table, the terminal,
+4. **Forth.** *Done 2026-12-16: design/mcu-results.md, section 10.* The simulated core in the firmware, D0 … D7, the hybrid link and the name table, the terminal,
    the saved source, the two-core words (5.4); HybridCheck and the three examples (sweep, shooting,
    plant) on the board.
 5. **Board support, line in/out, stream**, the manual chapter, a release with the Teensy's

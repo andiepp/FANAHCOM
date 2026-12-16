@@ -1,4 +1,5 @@
-// FANAHCOM on the Teensy 4.1 (design/mcu-port.md, stage 2): the analog engine and FANACOM's protocol on USB.
+// FANAHCOM on the Teensy 4.1 (design/mcu-port.md, stages 2 to 4): the analog engine and FANACOM's protocol on
+// USB; the Forth core beside it is forth.cpp.
 //
 // The C engine (mcu/engine) behind the Arty's register map (machine.c, SoftwareImage's table words); the
 // frames in the PIT's interrupt at the highest priority, exact to its 24 MHz clock; FANACOM's messages
@@ -15,6 +16,8 @@
 //   0x07 read ranges    n x (address 2, count 2)   -> the low words of every range
 //   0x0A startup patch  1 begin: length 4 | 2 data: offset 4, bytes | 3 commit: CRC-32 4 | 4 clear |
 //                       5 info -> stored 1, length 4, CRC-32 4 | 6 run it now (as the Arty's analog.c)
+//   0x0B names          0 load: table (into the Forth core's NAMES) | 1 store: table (with the startup patch) |
+//                       2 clear the stored table (forth.cpp)
 //
 // The outside world (design/mcu-port.md 7, the Arty wrapper's registers 0xF000 ...): A0 ... A8 on the two
 // ADCs, converted in their own timer interrupt below the frame's (the inputs whose map is on, in turn) and
@@ -23,24 +26,21 @@
 // (LittleFS), run at power-up; the flash is written with the interrupts off, so frames pause while the IDE
 // stores a patch.
 //
-// Not yet (stages 4 and 5): the stream (0x08, 0x09), the Forth core and its name table (0x0B); those
-// commands answer "unknown". The wrapper level in the hello says what the firmware has: 1.0 the engine,
-// 2.0 the outside world and the startup patch.
+// Not yet (stage 5): the stream (0x08, 0x09) answers "unknown". The wrapper level in the hello says what the
+// firmware has: 1.0 the engine, 2.0 the outside world and the startup patch, 2.1 the Forth core (the Teensy's
+// own level: HardwareImage.TeensyForthVersion; the Arty's 3.x levels mean board support and the stream).
 
-#include <Arduino.h>
-#include <LittleFS.h>
+#include "fanahcom.h"
 #include "src/machine.h"
 extern "C" {
 #include "src/link.h"                    // C, shared with the Arty (no C++ guard of its own)
 }
 
 #define FIRMWARE      0x00030000u     // the Teensy's firmware line 3.0
-#define WRAPPER_LEVEL 0x00020000u     // the outside world and the startup patch (HardwareImage.OutsideWorldVersion)
+#define WRAPPER_LEVEL 0x00020001u     // the outside world, the startup patch and Forth (HardwareImage.TeensyForthVersion)
 #define PROFILE       2               // BoardInfo.Teensy41Profile
 #define MAX_PAYLOAD   LINK_MAX_PAYLOAD
 #define PIT_HZ        24000000u       // the PIT's clock (the 24 MHz oscillator, as Teensyduino sets PERCLK)
-
-enum { OK = 0, BAD_CRC = 1, UNKNOWN = 2, BAD_LENGTH = 3, BAD_ADDRESS = 4, FLASH_FAILED = 5 };
 
 // ---- the pins (design/mcu-port.md 7): free of I2S (7, 8, 20, 21, 23), SPI (11 ... 13) and I2C (18, 19) ----
 static const uint8_t input_pin[M_INPUTS] = { 14, 15, 16, 17, 22, 24, 25, 40, 41 };   // A0 ... A8
@@ -195,9 +195,13 @@ static void frame_isr()
     mach.irq_last = all;
     if (all > mach.irq_max)
         mach.irq_max = all;
-    if (PIT_TFLG0) {                   // the next period began before this frame ended: it is skipped, so
-        mach.late++;                   // the loop and USB keep their time (the frames fall behind, counted)
-        PIT_TFLG0 = 1;
+    if (PIT_TFLG0) {                   // the next period began before this frame ended: the period starts
+        mach.late++;                   // again from here, so the loop, USB and the millisecond clock keep at
+        PIT_TCTRL0 = 0;                // least one period between two frames (the frames fall behind, counted).
+        PIT_TFLG0 = 1;                 // The flag set the interrupt pending in the NVIC while this one ran: that
+        asm volatile("dsb");           // is cleared too, or the next frame would follow at once, back to back,
+        NVIC_CLEAR_PENDING(IRQ_PIT);   // and nothing below the frames (USB, the millisecond clock) would run
+        PIT_TCTRL0 = PIT_TCTRL_TIE | PIT_TCTRL_TEN;
     }
     asm volatile("dsb");
 }
@@ -217,21 +221,25 @@ static void timer_set(uint32_t clocks)
 }
 
 // one register write, between two frames
-static void write_reg(uint32_t a, uint64_t d)
+void write_reg(uint32_t a, uint64_t d)
 {
+    TRACE(3, a | 0x80000000u);
     noInterrupts();
     m_write(&mach, a, d);
     uint32_t p = mach.period;
     interrupts();
     if (a == M_PERIOD && p != period_set)
         timer_set(p);
+    TRACE(3, a);
 }
 
-static uint64_t read_reg(uint32_t a)
+uint64_t read_reg(uint32_t a)
 {
+    TRACE(4, a | 0x80000000u);
     noInterrupts();
     uint64_t d = m_read(&mach, a);
     interrupts();
+    TRACE(4, a);
     return d;
 }
 
@@ -278,7 +286,7 @@ static void send(uint8_t cmd, uint32_t n)      // the payload is in tx + 4, n by
     Serial.send_now();
 }
 
-static void answer(uint8_t cmd, uint8_t status)
+void answer(uint8_t cmd, uint8_t status)
 {
     tx[4] = status;
     send(cmd, 1);
@@ -292,12 +300,12 @@ static void answer(uint8_t cmd, uint8_t status)
 #define PATCH_FILE  "/patch.fpat"
 #define FS_BYTES    (512u * 1024)     // the program flash's file system
 
-static LittleFS_Program fs;
-static bool fs_ok;
-DMAMEM static uint8_t patch[PATCH_MAX];
+LittleFS_Program fs;
+bool fs_ok;
+DMAMEM uint8_t patch[PATCH_MAX];
 static uint32_t patch_len;
 
-static uint32_t crc32(const uint8_t *p, uint32_t n)
+uint32_t crc32(const uint8_t *p, uint32_t n)
 {
     uint32_t c = 0xFFFFFFFFu;
     while (n--) {
@@ -330,7 +338,7 @@ static bool run_patch()
         return false;
     uint32_t len = get32(h + 8);
     File f = fs.open(PATCH_FILE, FILE_READ);
-    bool ok = f && f.read(patch, 16 + len) == (int)(16 + len) && crc32(patch + 16, len) == get32(h + 12);
+    bool ok = f && f.read(patch, 16 + len) == 16 + len && crc32(patch + 16, len) == get32(h + 12);
     if (f)
         f.close();
     if (!ok)
@@ -381,7 +389,7 @@ static void startup_patch(const uint8_t *p, uint32_t n)
             for (uint32_t at = 0; ok && at < total; at += 256) {
                 uint8_t back[256];
                 uint32_t k = total - at < 256 ? total - at : 256;
-                ok = r.read(back, k) == (int)k && memcmp(back, patch + at, k) == 0;
+                ok = r.read(back, k) == k && memcmp(back, patch + at, k) == 0;
             }
             if (r)
                 r.close();
@@ -389,9 +397,10 @@ static void startup_patch(const uint8_t *p, uint32_t n)
         answer(0x0A, ok ? OK : FLASH_FAILED);
         return;
     }
-    case 4:                                        // clear
+    case 4:                                        // clear, and the names stored with it
         if (fs_ok && fs.exists(PATCH_FILE))
             fs.remove(PATCH_FILE);
+        names_clear_stored();
         answer(0x0A, fs_ok && !fs.exists(PATCH_FILE) ? OK : FLASH_FAILED);
         return;
     case 5: {                                      // info
@@ -413,7 +422,16 @@ static void startup_patch(const uint8_t *p, uint32_t n)
     }
 }
 
+static void message_body(uint8_t cmd, const uint8_t *p, uint32_t n);
+
 static void message(uint8_t cmd, const uint8_t *p, uint32_t n)
+{
+    TRACE(2, 0x80000000u | n << 8 | cmd);
+    message_body(cmd, p, n);
+    TRACE(2, n << 8 | cmd);
+}
+
+static void message_body(uint8_t cmd, const uint8_t *p, uint32_t n)
 {
     uint8_t *o = tx + 5;
     switch (cmd) {
@@ -490,15 +508,14 @@ static void message(uint8_t cmd, const uint8_t *p, uint32_t n)
     case 0x0A:
         startup_patch(p, n);
         return;
+    case 0x0B:
+        names_message(p, n);
+        return;
     default:
         answer(cmd, UNKNOWN);
         return;
     }
 }
-
-// no Forth core yet: terminal bytes are dropped, and the link is always between two requests
-static void forth_byte(uint8_t) {}
-static int forth_idle() { return 1; }
 
 static const struct link_ops ops = { forth_byte, forth_idle, message, answer };
 
@@ -514,8 +531,47 @@ static uint64_t now_us()
     return high | t;
 }
 
+// ---- the watchdog: WDOG1, 4 s, fed by the loop ----
+
+char crash_text[1024];
+
+class TextPrint : public Print {                   // CrashReport into crash_text
+public:
+    size_t n = 0;
+    size_t write(uint8_t b) override
+    {
+        if (n + 1 < sizeof crash_text)
+            crash_text[n++] = (char)b;
+        crash_text[n] = 0;
+        return 1;
+    }
+};
+
+static void watchdog_init()
+{
+    CCM_CCGR3 |= CCM_CCGR3_WDOG1(CCM_CCGR_ON);
+    WDOG1_WMCR = 0;                                // no power-down counter
+    WDOG1_WCR = WDOG_WCR_WDA | WDOG_WCR_SRS | WDOG_WCR_WT(7) | WDOG_WCR_WDE;   // (7 + 1) x 0.5 s
+}
+
+static inline void watchdog_feed()
+{
+    WDOG1_WSR = 0x5555;
+    WDOG1_WSR = 0xAAAA;
+}
+
 void setup()
 {
+    {
+        // what stopped the last run, if anything did: a fault, the watchdog, or breadcrumbs left behind
+        uint32_t srsr = SRC_SRSR;
+        TextPrint t;
+        if (CrashReport || (srsr & SRC_SRSR_WDOG_RST_B))
+            CrashReport.printTo(t);
+        else
+            CrashReport.clear();
+    }
+    watchdog_init();
     m_init(&mach);
     CCM_CCGR1 |= CCM_CCGR1_PIT(CCM_CCGR_ON);
     PIT_MCR = 0;
@@ -528,11 +584,14 @@ void setup()
     Serial.begin(115200);                          // USB: the rate is ignored
     fs_ok = fs.begin(FS_BYTES);
     run_patch();                                   // a stored patch starts computing at once
+    forth_setup();                                 // then the core: a saved source may use the patch
 }
 
 void loop()
 {
     static uint8_t buf[512];
+    watchdog_feed();
+    TRACE(1, 0x80000001u);
     int n = Serial.available();
     if (n > 0) {
         if (n > (int)sizeof buf)
@@ -542,7 +601,13 @@ void loop()
         for (int i = 0; i < n; i++)
             link_byte(buf[i], t);
     }
+    TRACE(1, 0x80000002u);
     link_poll(now_us());
+    TRACE(1, 0x80000003u);
     run_steps();
+    TRACE(1, 0x80000004u);
     outputs_poll();
+    TRACE(1, 0x80000005u);
+    forth_loop();
+    TRACE(1, 6);
 }

@@ -14,14 +14,17 @@ if (args[0] == "--forth" && args.Length >= 4)
     using var fb = Board.Open(args[1]);
     var fport = fb.ForthPort ?? throw new InvalidOperationException("no Forth port: not a FANAHCOM board");
     var fout = new StringBuilder();
-    fport.ForthReceived += x => { lock (fout) fout.Append(Encoding.Latin1.GetString(x.Span)); };
+    // Forth's output as it comes (a program that hangs shows where)
+    fport.ForthReceived += x => { lock (fout) { string t = Encoding.Latin1.GetString(x.Span); fout.Append(t); Console.Write(t.Replace("\r", "")); } };
     // core 0 afresh (a program cut off earlier may still loop), with the Forth app's own request
     using (var forthLink = new ZynqForth.Protocol.ForthLink(new PortTransport(fport)))
     {
         forthLink.Open();
         new ZynqForth.Board.BoardClient(forthLink).RestartAsync(skipAutostart: true).Wait(TimeSpan.FromSeconds(10));
     }
-    fb.Apply(PanelFile.Load(args[2]));
+    var fdoc = PanelFile.Load(args[2]);
+    fdoc.Profile = fb.Profile;                 // compiled for the board it runs on, as the IDE does
+    fb.Apply(fdoc);
     fb.IC();
     Thread.Sleep(1500);
     int errors = 0;
@@ -58,7 +61,6 @@ if (args[0] == "--forth" && args.Length >= 4)
             errors++;
     }
     Thread.Sleep(300);
-    lock (fout) Console.Write(fout.ToString().Replace("\r", ""));
     if (fb.Latest is { } snap)
         Console.WriteLine("peaks: " + string.Join(", ", snap.Table.SlotNames.Where(n => !n.StartsWith('#') && snap.Has(n))
             .Select(n => $"{n} {snap.PeakOf(n):0.0000}")));
@@ -142,6 +144,12 @@ double Number(string got)
     return double.NaN;
 }
 
+PanelDocument OnBoard(PanelDocument d)
+{
+    d.Profile = board.Profile;                 // the board's machine and frames (the Teensy 4.1 has its own)
+    return d;
+}
+
 PanelDocument Doc(double p1)
 {
     var doc = new PanelDocument();
@@ -160,7 +168,7 @@ PanelDocument Doc(double p1)
 Forth("");
 Check(Forth("1 2 + .").Contains("3 ", StringComparison.Ordinal), "Forth answers on the IDE's port");
 Check(Forth("165 emit").Contains('¥'), "Forth's 0xA5 arrives as one byte through the splitter");
-board.Apply(Doc(0.3));
+board.Apply(OnBoard(Doc(0.3)));
 Thread.Sleep(1500);                                     // the board thread loads the patch and the names
 Console.WriteLine($"board: lost {board.Lost}, error {board.Error ?? "none"}, fault {board.Fault ?? "none"}");
 Forth("names hex u. decimal");
@@ -168,7 +176,7 @@ Forth("names @ hex u. names 4 + @ u. decimal");
 if (args.Contains("--forth-names"))
 {
     // the firmware cannot reach a running core's RAM yet: the same table, written by Forth itself
-    var doc0 = Doc(0.3);
+    var doc0 = OnBoard(Doc(0.3));
     var table = PanelCompiler.Build(doc0).Table!;
     var names = NameTable.Build(doc0, table, board.Profile, 0, 1);
     var line = new List<string>();
@@ -189,7 +197,7 @@ double i1 = Number(Forth("I1 @state f."));
 Check(Math.Abs(i1 - expect) < 2e-3, $"a single run with pot! and d!: I1 = {i1} (expected {expect:0.####})");
 Check(Forth("overload? .").Contains("0 ", StringComparison.Ordinal), "no overload");
 // a turn of the digital pot on the panel stays off the board; so does the IDE's D0
-board.Apply(Doc(0.4));
+board.Apply(OnBoard(Doc(0.4)));
 Thread.Sleep(800);
 Forth("0.001e 0.002e single w");
 i1 = Number(Forth("I1 @state f."));

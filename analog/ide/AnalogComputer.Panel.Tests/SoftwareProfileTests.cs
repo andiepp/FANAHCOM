@@ -59,6 +59,13 @@ public class SoftwareProfileTests(ITestOutputHelper output)
         Assert.True(stage3.CanStorePatch);
         Assert.False(stage3.IsHybrid);
         Assert.True(stage3.WrapperVersion < HardwareImage.BoardSupportVersion);
+        // stage 4: the Forth core at wrapper level 2.1, the hybrid link on the Teensy's own firmware 3.0
+        var stage4 = info with { WrapperVersion = HardwareImage.TeensyForthVersion };
+        Assert.True(stage4.IsHybrid);
+        Assert.True(stage4.CanStorePatch);
+        Assert.True(stage4.WrapperVersion < HardwareImage.BoardSupportVersion);
+        // an Arty at the same wrapper level is not hybrid: its gate stays wrapper 3.3 with firmware 2.0
+        Assert.False((stage4 with { ProfileId = 0 }).IsHybrid);
     }
 
     [Fact]
