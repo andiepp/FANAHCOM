@@ -43,7 +43,7 @@ FANAHCOM $version, the FPGA hybrid computer: the IDE for Windows 10/11 (64 bit)
 Start FANAHCOM.exe; it needs no installation. F1 opens the manual (FANAHCOM-Manual.pdf),
 in the IDE and in its Forth window. The board needs FANAHCOM in its flash
 (FANAHCOM-Board-$version.zip for the Arty Z7-20, FANAHCOM-Board-PYNQ-Z2-$version.zip for the
-PYNQ-Z2).
+PYNQ-Z2, FANAHCOM-Board-Teensy41-$version.zip for the Teensy 4.1).
 
 python\fanahcom  the Python package; the IDE's Python window uses it from here. For scripts
                  outside the IDE: put this python folder on PYTHONPATH (needs numpy).
