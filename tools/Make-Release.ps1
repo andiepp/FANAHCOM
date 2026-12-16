@@ -1,14 +1,15 @@
-# FANAHCOM: makes the release archives in release/:
+﻿# FANAHCOM: makes the release archives in release/:
 #   FANAHCOM-IDE-<version>-win-x64.zip  FANAHCOM.exe (self-contained, no .NET installation needed),
 #                                       FANAHCOM-Manual.pdf (the user manual, F1),
 #                                       python\fanahcom (the package), examples\, README.txt
 #   FANAHCOM-Board-<version>.zip        BOOT.bin for the Arty Z7-20's QSPI flash, fsbl.elf,
 #                                       program_flash.ps1, README.txt
 #   FANAHCOM-Board-PYNQ-Z2-<version>.zip  the same for the TUL PYNQ-Z2 (design/pynq-z2.md)
+#   FANAHCOM-Board-Teensy41-<version>.zip  fanahcom.hex for the PJRC Teensy 4.1 (design/mcu-port.md), README.txt
 #   FANAHCOM-Manual-<version>.pdf
 # Usage (from the FANAHCOM folder): .\tools\Make-Release.ps1
-# Needs both boot images (hybrid/sw/build_boot.ps1, and with -Board pynq-z2) and the manual
-# (tools/Build-Manual.py).
+# Needs both boot images (hybrid/sw/build_boot.ps1, and with -Board pynq-z2), the Teensy's firmware
+# (mcu/teensy41/build.ps1) and the manual (tools/Build-Manual.py).
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $proj = Join-Path $root 'analog\ide\AnalogComputer.Ide\AnalogComputer.Ide.csproj'
@@ -18,8 +19,9 @@ $out = Join-Path $root 'release'
 $manual = Join-Path $root 'docs\Manual.pdf'
 $boot = Join-Path $root 'hybrid\build\boot'
 $bootPynq = Join-Path $root 'hybrid\build\pynq-z2\boot'
+$teensyHex = Join-Path $root 'mcu\build\teensy41-fanahcom\fanahcom.ino.hex'
 foreach ($f in $manual, (Join-Path $boot 'BOOT.bin'), (Join-Path $boot 'fsbl.elf'),
-               (Join-Path $bootPynq 'BOOT.bin'), (Join-Path $bootPynq 'fsbl.elf')) {
+               (Join-Path $bootPynq 'BOOT.bin'), (Join-Path $bootPynq 'fsbl.elf'), $teensyHex) {
     if (-not (Test-Path $f)) { throw "missing $f" }
 }
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
@@ -99,6 +101,29 @@ section 2.3). To write it into the board's QSPI flash:
 
 The saved Forth sources and the startup patch in the flash are kept.
 "@
+
+# the Teensy 4.1: its firmware for the Teensy Loader
+$dir = New-Item -ItemType Directory (Join-Path $out 'board-teensy41')
+Copy-Item $teensyHex (Join-Path $dir 'fanahcom.hex')
+$hash = (Get-FileHash (Join-Path $dir 'fanahcom.hex') -Algorithm SHA256).Hash
+@"
+FANAHCOM $version for the PJRC Teensy 4.1: firmware 3.1
+
+fanahcom.hex holds the analog machine in software, one HF32 Forth core and the USB link
+(user manual, section 11.2). To write it into the Teensy:
+
+1. Start the Teensy Loader (free from PJRC, also part of Teensyduino).
+2. File -> Open HEX File: fanahcom.hex.
+3. Connect the Teensy by USB and press the white button on the board: the loader writes the
+   firmware and restarts the Teensy, which then runs FANAHCOM.
+
+A saved Forth source and a stored startup patch stay in the flash. All pins are 3.3 V; none is
+5 V tolerant.
+
+fanahcom.hex SHA-256: $hash
+https://github.com/andiepp/FANAHCOM - Dr. Andreas Eppinger - MIT licence
+"@ | Set-Content -Encoding utf8 (Join-Path $dir 'README.txt')
+Compress-Archive -Path (Join-Path $dir '*') -DestinationPath (Join-Path $out "FANAHCOM-Board-Teensy41-$version.zip")
 
 Copy-Item $manual (Join-Path $out "FANAHCOM-Manual-$version.pdf")
 Get-ChildItem $out -File | Format-Table Name, Length

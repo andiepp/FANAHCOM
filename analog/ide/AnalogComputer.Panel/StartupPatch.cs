@@ -29,7 +29,7 @@ public static class StartupPatch
         for (int k = 0; k < profile.ComparatorPins; k++)
             w.Add(new(H.PinMap + k, table.HasSlot($"C{k + 1}") ? H.PinWord(table.SlotOf($"C{k + 1}"), true) : 0));
         if (boardSupport)
-            w.AddRange(BoardSupport.MapWrites(doc, table));
+            w.AddRange(BoardSupport.MapWrites(doc, table, profile));   // the board's own keys and LEDs
         // FANAHCOM: the digital inputs start at their panel values, then the Forth cores set them (design 3.6)
         foreach (var d in doc.Elements.Where(e => e.Kind == ElementKind.Digital && table.HasSlot(e.Name)))
         {

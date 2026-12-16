@@ -1,6 +1,6 @@
-# FANAHCOM on the Teensy 4.1: results of stages 1 to 4
+# FANAHCOM on the Teensy 4.1: results of stages 1 to 5
 
-**Measured 2026-12-15 and 2026-12-16 (design/mcu-port.md, stages 1 to 4). Results for the user's review; the decisions
+**Measured 2026-12-15 and 2026-12-16 (design/mcu-port.md, stages 1 to 5). Results for the user's review; the decisions
 they suggest (section 6) are proposals.**
 
 Dr. Andreas Eppinger
@@ -251,4 +251,36 @@ What the stage changed on the way:
 
 Memory: the kernel image (36,868 bytes, 487 words) in flash; the core's 128 KB, its input ring (64 KB),
 the source buffer and the name tables in RAM2; about 8 KB of RAM1 left for the stack.
+
+## 11. Stage 5: board support and the stream
+
+| Part | Where | What it is |
+|---|---|---|
+| Register machine | `mcu/engine/machine.c`, `machine.h` | the stream's decimation (0xF030) and sample rule, the LED maps (0xF050), as the Arty's wrapper |
+| Firmware 3.1 | `fanahcom_main.cpp` | commands 0x08 and 0x09, the ring (PSRAM when fitted, else 64 KB in RAM), the LED on pin 13, wrapper level 2.2; a late frame's next frame waits as long as it took |
+| IDE | `BoardProfile.cs`, `BoardLink.cs`, `Board.cs`, `StartupPatch.cs`, `MainWindow.xaml.cs` | the bare Teensy's machine (no switches, buttons, RGB LEDs or line in/out; one lamp), the Teensy gates for board support and the stream, a stored patch's LED maps for the board's profile (they were the Arty's for every board), the status tooltip with the Teensy's pins |
+| BoardCheck | `stream`, `keys` | the stream compiled for the board's profile (it loaded the Arty's table words); `keys` on a board without keys checks the LED alone |
+| Manual | `docs/Manual.md` 11.2 | the Teensy 4.1: loading, connecting, pins, Forth on one core, the watchdog |
+| Release | `tools/Make-Release.ps1` | `FANAHCOM-Board-Teensy41-<version>.zip` with `fanahcom.hex` |
+
+Results, all on 2026-12-16 (this Teensy has no PSRAM: the ring holds 8,192 samples):
+
+| Check | Result |
+|---|---|
+| BoardCheck `stream` | **all pass**: Lorenz 120,477 samples every 5 frames, harmonic oscillator 115,841 and low-pass filter 116,237 every 13 frames, each sample equal to the model, none lost, about 300 KB/s |
+| BoardCheck `keys` | LED0 full (code FFFF), half (8000), dark at 0 MU |
+| Overload | the whole machine at periods of 1,200 and 200 clocks: every frame late, the terminal answering, no watchdog reset |
+| Firmware upload | a saved source stays in the flash through an upload |
+| BoardCheck `io`, `patch`, `vectors`, `live`, `machine` | all pass; `live` 14 examples, 3 too big for the bare Teensy (the switch, line in/out, the MAX1000's accelerometer) |
+| HybridCheck, sweep, shooting, plant | pass, the same numbers as in stage 4 |
+| PC | engine and register machine (19 files), 54 + 118 unit tests (the Teensy's gates at 2.2, the examples it refuses), the IDE's self-test |
+
+What the stage changed on the way:
+
+- **The stream check stopped the board.** It loaded the Arty's table words with the Arty's period
+  (200 clocks of 200 MHz), which the Teensy took as 0.5 µs. Every frame was late, and with the
+  period restarted after each one the loop kept 0.5 µs in ten: the watchdog reset the board. A late
+  frame's next frame now waits at least as long as the late one took, so an overload leaves the
+  loop half the processor; the check compiles for the board's profile.
+- **RAM1 ran out of code blocks** (32 KB each, 96 KB used): the cold code went to flash.
 

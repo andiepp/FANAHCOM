@@ -23,7 +23,14 @@ public sealed record BoardInfo(uint Id, uint WrapperVersion, uint ClockHz, uint 
     public string BoardName => ProfileId switch { 1 => "MAX1000", 2 => "Teensy 4.1", _ => IsPynqZ2 ? "PYNQ-Z2" : "Arty Z7-20" };
 
     /// <summary>The board streams (design 4.11): wrapper 3.0 and firmware 1.1 or later.</summary>
-    public bool CanStream => WrapperVersion >= HardwareImage.StreamVersion && Firmware >= HardwareImage.StreamFirmware;
+    public bool CanStream => ProfileId == Teensy41Profile
+        ? WrapperVersion >= HardwareImage.TeensyBoardVersion
+        : WrapperVersion >= HardwareImage.StreamVersion && Firmware >= HardwareImage.StreamFirmware;
+
+    /// <summary>The board support package (design 6.11): the Arty from wrapper 3.1, the MAX1000 always, the
+    /// Teensy 4.1 from its level 2.2.</summary>
+    public bool HasBoardSupport => Profile.Engine == EngineKind.Serial
+        || (ProfileId == Teensy41Profile ? WrapperVersion >= HardwareImage.TeensyBoardVersion : WrapperVersion >= HardwareImage.BoardSupportVersion);
 
     /// <summary>The firmware keeps a startup patch in the flash (1.1 or later); the Teensy 4.1 from its wrapper
     /// level 2.0, the outside world (design/mcu-port.md, stage 3).</summary>

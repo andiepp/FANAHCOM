@@ -105,6 +105,9 @@ public static class HardwareImage
     /// <summary>The Teensy 4.1's own level with its Forth core (design/mcu-port.md, stage 4): above the outside
     /// world's 2.0 and below the Arty's 3.x, which mean board support, the stream and the codec.</summary>
     public const uint TeensyForthVersion = 0x00020001;
+    /// <summary>The Teensy 4.1's level with its board support (its own LED as the lamp LED0) and the stream
+    /// (design/mcu-port.md, stage 5).</summary>
+    public const uint TeensyBoardVersion = 0x00020002;
     public const int Stream = 0xF030;         // write: decimation (OP frames per sample, 0 off), empties the FIFO; read: [12:0] count, [31:16] lost
     public const int StreamSample = 0xF031;
 

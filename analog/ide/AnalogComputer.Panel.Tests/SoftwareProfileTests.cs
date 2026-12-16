@@ -18,6 +18,13 @@ public class SoftwareProfileTests(ITestOutputHelper output)
             var doc = ex.Build();
             doc.Profile = Teensy;
             var (table, error) = PanelCompiler.Build(doc);
+            // the bare Teensy has no switches, buttons, RGB LEDs or line in/out: such a patch is refused
+            if (doc.Elements.Any(e => e.Kind is ElementKind.Switch or ElementKind.Button or ElementKind.Led or ElementKind.LineIn or ElementKind.LineOut))
+            {
+                Assert.True(table is null, $"{ex.Title}: should not fit the bare Teensy");
+                output.WriteLine($"{ex.Title,-45} refused: {error}");
+                continue;
+            }
             Assert.True(table is not null, $"{ex.Title}: {error}");
             int clocks = Teensy.FrameClocks(table!);
             output.WriteLine($"{ex.Title,-45} {table!.Formats.FrameSeconds * 1e6,3:0} µs  {clocks,5} clocks  {SoftwareImage.Describe(table)}");
@@ -66,6 +73,16 @@ public class SoftwareProfileTests(ITestOutputHelper output)
         Assert.True(stage4.WrapperVersion < HardwareImage.BoardSupportVersion);
         // an Arty at the same wrapper level is not hybrid: its gate stays wrapper 3.3 with firmware 2.0
         Assert.False((stage4 with { ProfileId = 0 }).IsHybrid);
+        Assert.False(stage4.CanStream);
+        Assert.False(stage4.HasBoardSupport);
+        // stage 5: the board support (its LED) and the stream at 2.2, still no codec
+        var stage5 = info with { WrapperVersion = HardwareImage.TeensyBoardVersion, Firmware = 0x00030001 };
+        Assert.True(stage5.IsHybrid);
+        Assert.True(stage5.CanStream);
+        Assert.True(stage5.HasBoardSupport);
+        Assert.False((stage5 with { ProfileId = 0 }).CanStream);
+        Assert.Equal(1, Teensy.LedMaps);
+        Assert.Equal(0, Teensy.KeyMaps);
     }
 
     [Fact]

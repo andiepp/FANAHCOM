@@ -37,8 +37,10 @@ public sealed record BoardProfile(
         [2e-6, 5e-6, 10e-6], 100e6, SerialImage.CaptureSamples, SerialImage.MaxSlots);
 
     /// <summary>The PJRC Teensy 4.1 (i.MX RT1062, 600 MHz): the full machine on the software engine, 2, 5, 10 or
-    /// 20 µs, the clocks counted in the processor's (design/mcu-port.md 4.4).</summary>
-    public static BoardProfile Teensy41 { get; } = new("Teensy 4.1", EngineKind.Software, Capacity.Default,
+    /// 20 µs, the clocks counted in the processor's (design/mcu-port.md 4.4). The bare board: its own LED is the
+    /// lamp LED0; no switches, buttons, RGB LEDs or line in/out (design/mcu-port.md 7).</summary>
+    public static BoardProfile Teensy41 { get; } = new("Teensy 4.1", EngineKind.Software,
+        Capacity.Default with { Switches = 0, Buttons = 0, Leds = 0, Lamps = 1, LineIns = 0, LineOuts = 0 },
         [2e-6, 5e-6, 10e-6, 20e-6], SoftwareImage.ClockHz, HardwareImage.CaptureSamples, HardwareImage.MaxSlots);
 
     /// <summary>The boards FANACOM knows.</summary>

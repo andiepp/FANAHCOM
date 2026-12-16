@@ -17,7 +17,7 @@
 #include "src/forth_image.h"
 
 #define FIRMWARE_NAME    "fanahcom"
-#define FIRMWARE_VERSION "3.0"
+#define FIRMWARE_VERSION "3.1"
 #define PROTOCOL_VERSION 3
 #define BOARD_NAME       "teensy-4.1"
 
@@ -144,6 +144,7 @@ static void put_str(const char *s)
 
 // ---- the saved source: a file, header (magic, length, CRC-32, autostart) and the source ----
 
+FLASHMEM
 static void source_load()
 {
     stored_state = 0;
@@ -162,6 +163,7 @@ static void source_load()
     f.close();
 }
 
+FLASHMEM
 static bool source_write(uint32_t length)
 {
     if (!fs_ok)
@@ -180,6 +182,7 @@ static bool source_write(uint32_t length)
 
 static void names_write(const uint8_t *t, uint32_t n) { memcpy(core.mem + FORTH_NAMES_ADDR, t, n & ~3u); }
 
+FLASHMEM
 static bool load_and_start(bool skip_autostart)
 {
     char text[112];
@@ -224,6 +227,7 @@ static uint32_t ram_read(uint32_t a) { return get32(core.mem + (a & (HF32_RAM_BY
 static uint8_t ram_byte(uint32_t a) { return core.mem[a & (HF32_RAM_BYTES - 1)]; }
 
 // the stacks QUIT copied at the last prompt; SDEPTH is -1 while it copies them: the core runs on a little
+FLASHMEM
 static int stack_snapshot(uint32_t *items, uint32_t *fitems, int *fdepth)
 {
     for (int attempt = 0; attempt < 100; attempt++) {
@@ -271,14 +275,18 @@ static void refuse(const char *name, const char *reason)
     Serial.send_now();
 }
 
+FLASHMEM
 static void request_version()
 {
     int n = snprintf((char *)reply, sizeof reply,
-                     "firmware %s %s\nprotocol %d\nkernel %d %04X\ncell 32\nfloat 32\ncores 1\nboard %s\n",
-                     FIRMWARE_NAME, FIRMWARE_VERSION, PROTOCOL_VERSION, FORTH_IMAGE_WORDS, image_checksum, BOARD_NAME);
+                     "firmware %s %s\nprotocol %d\nkernel %d %04X\ncell 32\nfloat 32\ncores 1\nboard %s\n"
+                     "stream %lu %s\n",                 // the Teensy's own line: the stream's ring
+                     FIRMWARE_NAME, FIRMWARE_VERSION, PROTOCOL_VERSION, FORTH_IMAGE_WORDS, image_checksum, BOARD_NAME,
+                     (unsigned long)stream_samples(), stream_in_psram() ? "psram" : "ram");
     answer_req("version", reply, n);
 }
 
+FLASHMEM
 static void request_status()
 {
     uint32_t pending = (in_head - in_tail) + (feed_len - feed_pos) + core.rx_count;
@@ -294,6 +302,7 @@ static void request_status()
 }
 
 // the header list; links must point downwards
+FLASHMEM
 static void request_words()
 {
     uint32_t n = snprintf((char *)reply, sizeof reply, "here %05lX\n", (unsigned long)ram_read(FORTH_DP_ADDR));
@@ -318,6 +327,7 @@ static void request_words()
     answer_req("words", reply, n);
 }
 
+FLASHMEM
 static void request_stack()
 {
     uint32_t items[STACK_MAX], fitems[STACK_MAX];
@@ -336,6 +346,7 @@ static void request_stack()
     answer_req("stack", reply, n);
 }
 
+FLASHMEM
 static void finish_store()
 {
     if (crc32(staging, payload_len) != payload_crc) {
@@ -355,6 +366,7 @@ static void finish_store()
         refuse("store", "flash");
 }
 
+FLASHMEM
 static int split(char *s, char *argv[6])
 {
     int argc = 0;
@@ -363,6 +375,7 @@ static int split(char *s, char *argv[6])
     return argc;
 }
 
+FLASHMEM
 static bool digits(const char *s)
 {
     if (!*s)
@@ -373,6 +386,7 @@ static bool digits(const char *s)
     return true;
 }
 
+FLASHMEM
 static bool per_core(const char *name)
 {
     static const char *const names[] = { "status", "restart", "words", "stack", "source", "store", "erase", "autostart", 0 };
@@ -382,6 +396,7 @@ static bool per_core(const char *name)
     return false;
 }
 
+FLASHMEM
 static void request(char *text)
 {
     char *argv[6], *end;
@@ -531,12 +546,14 @@ int forth_idle() { return rx_mode == TERMINAL; }
 
 // ---- the name table (command 0x0B): 0 load into the core, 1 store with the startup patch, 2 clear the stored ----
 
+FLASHMEM
 static bool names_valid(const uint8_t *t, uint32_t n)
 {
     return n >= 16 && n <= NAMES_MAX && get32(t) == NAMES_MAGIC && get32(t + 4) <= (NAMES_MAX - 16) / 32
            && 16 + 32 * get32(t + 4) == n;
 }
 
+FLASHMEM
 void names_clear_stored()
 {
     if (fs_ok && fs.exists(NAMES_FILE))
@@ -544,6 +561,7 @@ void names_clear_stored()
     names_stored_len = 0;
 }
 
+FLASHMEM
 void names_message(const uint8_t *p, uint32_t n)
 {
     if (n < 1) { answer(0x0B, BAD_LENGTH); return; }
@@ -594,6 +612,7 @@ void names_message(const uint8_t *p, uint32_t n)
 }
 
 // the stored table, when the flash holds one and a startup patch with it
+FLASHMEM
 static void names_read_stored()
 {
     names_stored_len = 0;
@@ -613,6 +632,7 @@ static void names_read_stored()
 
 // ---- setup and the loop's share ----
 
+FLASHMEM
 void forth_setup()
 {
     for (uint32_t i = 0; i < FORTH_IMAGE_WORDS; i++)

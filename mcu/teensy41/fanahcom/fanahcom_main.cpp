@@ -1,4 +1,4 @@
-// FANAHCOM on the Teensy 4.1 (design/mcu-port.md, stages 2 to 4): the analog engine and FANACOM's protocol on
+// FANAHCOM on the Teensy 4.1 (design/mcu-port.md, stages 2 to 5): the analog engine and FANACOM's protocol on
 // USB; the Forth core beside it is forth.cpp.
 //
 // The C engine (mcu/engine) behind the Arty's register map (machine.c, SoftwareImage's table words); the
@@ -14,6 +14,9 @@
 //   0x05 reset engine
 //   0x06 write block    address 2, then n x data 4
 //   0x07 read ranges    n x (address 2, count 2)   -> the low words of every range
+//   0x08 stream         most samples 2 (0: all that fit) -> lost in the FIFO 2 (0), lost in the ring 2, count 2,
+//                       count x sample 8 (A, B, C, D: 16 bits each)
+//   0x09 stream start   decimation 4 (0: off)      empties the ring
 //   0x0A startup patch  1 begin: length 4 | 2 data: offset 4, bytes | 3 commit: CRC-32 4 | 4 clear |
 //                       5 info -> stored 1, length 4, CRC-32 4 | 6 run it now (as the Arty's analog.c)
 //   0x0B names          0 load: table (into the Forth core's NAMES) | 1 store: table (with the startup patch) |
@@ -26,9 +29,14 @@
 // (LittleFS), run at power-up; the flash is written with the interrupts off, so frames pause while the IDE
 // stores a patch.
 //
-// Not yet (stage 5): the stream (0x08, 0x09) answers "unknown". The wrapper level in the hello says what the
-// firmware has: 1.0 the engine, 2.0 the outside world and the startup patch, 2.1 the Forth core (the Teensy's
-// own level: HardwareImage.TeensyForthVersion; the Arty's 3.x levels mean board support and the stream).
+// The stream: the register machine takes the sample after every decimation-th OP frame (as the Arty's
+// wrapper) and the frame interrupt puts it into a ring: 8 MB in the PSRAM when one is fitted, else 64 KB in
+// RAM (8,192 samples). The board support package (design/mcu-port.md 7): the Teensy's own LED (pin 13) is
+// the lamp LED0 at LED map 0, its brightness by PWM; no switches or buttons.
+//
+// The wrapper level in the hello says what the firmware has: 1.0 the engine, 2.0 the outside world and the
+// startup patch, 2.1 the Forth core, 2.2 the board support and the stream (the Teensy's own levels:
+// HardwareImage.TeensyForthVersion, TeensyBoardVersion; the Arty's 3.x levels mean more).
 
 #include "fanahcom.h"
 #include "src/machine.h"
@@ -36,8 +44,8 @@ extern "C" {
 #include "src/link.h"                    // C, shared with the Arty (no C++ guard of its own)
 }
 
-#define FIRMWARE      0x00030000u     // the Teensy's firmware line 3.0
-#define WRAPPER_LEVEL 0x00020001u     // the outside world, the startup patch and Forth (HardwareImage.TeensyForthVersion)
+#define FIRMWARE      0x00030001u     // the Teensy's firmware 3.1 (3.0: stages 2 to 4)
+#define WRAPPER_LEVEL 0x00020002u     // ... Forth, the board support and the stream (HardwareImage.TeensyBoardVersion)
 #define PROFILE       2               // BoardInfo.Teensy41Profile
 #define MAX_PAYLOAD   LINK_MAX_PAYLOAD
 #define PIT_HZ        24000000u       // the PIT's clock (the 24 MHz oscillator, as Teensyduino sets PERCLK)
@@ -47,6 +55,7 @@ static const uint8_t input_pin[M_INPUTS] = { 14, 15, 16, 17, 22, 24, 25, 40, 41 
 static const uint8_t input_adc[M_INPUTS] = { 1, 1, 1, 2, 2, 1, 1, 2, 2 };           // 24, 25 only on ADC1
 static const uint8_t input_ch[M_INPUTS]  = { 7, 8, 12, 11, 13, 1, 2, 9, 10 };        // the ADC channel
 static const uint8_t output_pin[4] = { 2, 3, 4, 5 };                                 // scope outputs A ... D
+#define LED_PIN 13                                 // the Teensy's own LED: the lamp LED0 (SPI's SCK, when SPI comes)
 static const uint8_t comparator_pin[M_PINS] = { 28, 29, 30, 31 };                   // the Arty's IO4 ... IO7
 #define PWM_HZ   146484.375f          // 10 bits at 150 MHz
 #define PWM_BITS 10
@@ -127,6 +136,7 @@ static inline void pins_out()
     }
 }
 
+FLASHMEM
 static void outside_init()
 {
     analogReadResolution(12);
@@ -165,20 +175,77 @@ static void outside_init()
         analogWriteFrequency(output_pin[c], PWM_HZ);
         analogWrite(output_pin[c], 1 << (PWM_BITS - 1));
     }
+    analogWriteFrequency(LED_PIN, PWM_HZ);
+    analogWrite(LED_PIN, 0);
 }
 
-// the scope outputs follow their channels' codes, about every 10 µs
+// the scope outputs follow their channels' codes, about every 10 µs; the LED its map's, every 1 ms
 static void outputs_poll()
 {
-    static uint32_t last;
+    static uint32_t last, led_last;
+    static int led_was = -1;
     if (cycles() - last < F_CPU_ACTUAL / 100000)
         return;
     last = cycles();
     for (int c = 0; c < 4; c++)
         analogWrite(output_pin[c], m_dac(&mach, c) >> (16 - PWM_BITS));
+    if (last - led_last >= F_CPU_ACTUAL / 1000) {
+        led_last = last;
+        int led = m_led(&mach, 0) >> (16 - PWM_BITS);
+        if (led != led_was) {                      // a PWM write only when it changes
+            analogWrite(LED_PIN, led);
+            led_was = led;
+        }
+    }
+}
+
+// ---- the stream: the frames' samples into the ring (one writer, the frame interrupt; one reader, the loop) ----
+
+#define RING_RAM   8192u                           // samples, 64 KB in RAM without a PSRAM
+#define RING_PSRAM (1u << 20)                      // samples, the whole 8 MB PSRAM: 26 s at 40 kS/s, as the Arty's
+
+extern "C" uint8_t external_psram_size;            // MB, from the Teensy's start-up (0: none fitted)
+static uint64_t *ring;
+static uint32_t ring_size;                         // a power of 2
+static volatile uint32_t ring_in, ring_out, ring_lost;
+
+static void stream_push(uint64_t s)
+{
+    uint32_t in = ring_in;
+    if (in - ring_out < ring_size) {
+        ring[in & (ring_size - 1)] = s;
+        ring_in = in + 1;
+    } else if (ring_lost != 0xFFFF) {
+        ring_lost++;
+    }
+}
+
+uint32_t stream_samples() { return ring_size; }
+bool stream_in_psram() { return ring_size == RING_PSRAM; }
+
+FLASHMEM
+static void stream_init()
+{
+    if (external_psram_size >= 8)
+        ring = (uint64_t *)extmem_malloc(RING_PSRAM * sizeof(uint64_t)), ring_size = RING_PSRAM;
+    if (!ring)
+        ring = (uint64_t *)malloc(RING_RAM * sizeof(uint64_t)), ring_size = RING_RAM;
+    m_stream_push = stream_push;
+}
+
+// a new decimation (0: off); the ring empties
+static void stream_start(uint32_t decimation)
+{
+    noInterrupts();
+    m_write(&mach, M_STREAM, decimation);
+    ring_in = ring_out = ring_lost = 0;
+    interrupts();
 }
 
 // ---- frames ----
+
+static uint32_t period_ticks = 12;     // the period in PIT ticks
+static volatile bool gap_set;          // the PIT holds a late frame's longer gap (frame_isr)
 
 static void frame_isr()
 {
@@ -195,12 +262,19 @@ static void frame_isr()
     mach.irq_last = all;
     if (all > mach.irq_max)
         mach.irq_max = all;
-    if (PIT_TFLG0) {                   // the next period began before this frame ended: the period starts
-        mach.late++;                   // again from here, so the loop, USB and the millisecond clock keep at
-        PIT_TCTRL0 = 0;                // least one period between two frames (the frames fall behind, counted).
-        PIT_TFLG0 = 1;                 // The flag set the interrupt pending in the NVIC while this one ran: that
-        asm volatile("dsb");           // is cleared too, or the next frame would follow at once, back to back,
-        NVIC_CLEAR_PENDING(IRQ_PIT);   // and nothing below the frames (USB, the millisecond clock) would run
+    if (gap_set) {                     // the last frame was late: its gap is over, the period is the period again
+        PIT_LDVAL0 = period_ticks - 1; // (taken at the next reload)
+        gap_set = false;
+    }
+    if (PIT_TFLG0) {                   // the next period began before this frame ended: the frames fall behind
+        mach.late++;                   // (counted), and the next one waits at least as long as this one took,
+        PIT_TCTRL0 = 0;                // so the loop, USB and the millisecond clock keep half the processor
+        PIT_TFLG0 = 1;                 // however short the period. The flag set the interrupt pending in the NVIC
+        asm volatile("dsb");           // while this one ran: that is cleared too, or the next frame would follow
+        NVIC_CLEAR_PENDING(IRQ_PIT);   // at once, back to back
+        uint32_t took = (uint32_t)((uint64_t)all * PIT_HZ / F_CPU_ACTUAL) + 1;
+        PIT_LDVAL0 = (took > period_ticks ? took : period_ticks) - 1;
+        gap_set = took > period_ticks;
         PIT_TCTRL0 = PIT_TCTRL_TIE | PIT_TCTRL_TEN;
     }
     asm volatile("dsb");
@@ -216,6 +290,8 @@ static void timer_set(uint32_t clocks)
     uint64_t ticks = (uint64_t)clocks * PIT_HZ / F_CPU_ACTUAL;
     if (ticks < 12)
         ticks = 12;                     // 0.5 µs: below it the loop would starve
+    period_ticks = (uint32_t)ticks;
+    gap_set = false;
     PIT_LDVAL0 = (uint32_t)ticks - 1;
     PIT_TCTRL0 = PIT_TCTRL_TIE | PIT_TCTRL_TEN;
 }
@@ -264,7 +340,8 @@ static void reset_engine()
 {
     timer_set(0);
     noInterrupts();
-    m_init(&mach);
+    m_init(&mach);                                 // the stream off too
+    ring_in = ring_out = ring_lost = 0;
     pins_out();                                    // the maps are off: the comparator pins low
     interrupts();
 }
@@ -317,6 +394,7 @@ uint32_t crc32(const uint8_t *p, uint32_t n)
 }
 
 // the stored patch's header, when there is one
+FLASHMEM
 static bool patch_header(uint8_t *h)
 {
     if (!fs_ok)
@@ -331,6 +409,7 @@ static bool patch_header(uint8_t *h)
 }
 
 // the stored patch's writes, after an engine reset; true when there was one
+FLASHMEM
 static bool run_patch()
 {
     uint8_t h[16];
@@ -349,6 +428,7 @@ static bool run_patch()
     return true;
 }
 
+FLASHMEM
 static void startup_patch(const uint8_t *p, uint32_t n)
 {
     uint8_t *o = tx + 5;
@@ -505,6 +585,31 @@ static void message_body(uint8_t cmd, const uint8_t *p, uint32_t n)
         send(cmd, total * 4 + 1);
         return;
     }
+    case 0x08: {
+        if (n != 2) { answer(cmd, BAD_LENGTH); return; }
+        uint32_t most = get16(p), fit = (MAX_PAYLOAD - 7) / 8, have = ring_in - ring_out;
+        if (most == 0 || most > fit)
+            most = fit;
+        uint32_t k = have < most ? have : most;
+        put16(o, 0);                               // no FIFO in front of the ring
+        put16(o + 2, (uint16_t)ring_lost);
+        put16(o + 4, (uint16_t)k);
+        uint32_t out = ring_out;
+        for (uint32_t i = 0; i < k; i++) {
+            uint64_t s = ring[out++ & (ring_size - 1)];
+            put32(o + 6 + 8 * i, (uint32_t)s);
+            put32(o + 10 + 8 * i, (uint32_t)(s >> 32));
+        }
+        ring_out = out;
+        tx[4] = OK;
+        send(cmd, 7 + 8 * k);
+        return;
+    }
+    case 0x09:
+        if (n != 4) { answer(cmd, BAD_LENGTH); return; }
+        stream_start(get32(p));
+        answer(cmd, OK);
+        return;
     case 0x0A:
         startup_patch(p, n);
         return;
@@ -547,6 +652,7 @@ public:
     }
 };
 
+FLASHMEM
 static void watchdog_init()
 {
     CCM_CCGR3 |= CCM_CCGR3_WDOG1(CCM_CCGR_ON);
@@ -560,6 +666,7 @@ static inline void watchdog_feed()
     WDOG1_WSR = 0xAAAA;
 }
 
+FLASHMEM
 void setup()
 {
     {
@@ -580,6 +687,7 @@ void setup()
     NVIC_SET_PRIORITY(IRQ_PIT, 0);
     NVIC_ENABLE_IRQ(IRQ_PIT);
     outside_init();
+    stream_init();
     link_init(&ops, 50000);                        // 50 ms (link.h)
     Serial.begin(115200);                          // USB: the rate is ignored
     fs_ok = fs.begin(FS_BYTES);

@@ -53,11 +53,12 @@ analog pins can be tried on the PC alone.
 | Python scripts | **Python 3.9 or later with numpy** (matplotlib for the examples' plots) |
 | The analog outputs | An oscilloscope (with XY mode for phase portraits) and four RC low-pass filters, a resistor and a capacitor each (section 10.2) |
 | Line in and line out | A **Digilent Pmod I2S2** on header JA, its jumper JP1 in *SLV* (section 10.5) |
-| The entry board, without Forth | A Trenz Electronic **MAX1000** running FANACOM, and the Intel Quartus Prime Lite programmer (chapter 11) |
+| The entry board, without Forth | A Trenz Electronic **MAX1000** running FANACOM, and the Intel Quartus Prime Lite programmer (section 11.1) |
+| The microcontroller board, one Forth core | A PJRC **Teensy 4.1** and the Teensy Loader (section 11.2) |
 
-The release on GitHub has four files: the board archives (`FANAHCOM-Board-…zip` for the
+The release on GitHub has five files: the board archives (`FANAHCOM-Board-…zip` for the
 Arty Z7-20 and `FANAHCOM-Board-PYNQ-Z2-…zip` for the PYNQ-Z2, each the boot image and the
-script that writes it), the IDE (`FANAHCOM-IDE-…-win-x64.zip`, with the Python
+script that writes it; `FANAHCOM-Board-Teensy41-…zip` for the Teensy 4.1, its firmware), the IDE (`FANAHCOM-IDE-…-win-x64.zip`, with the Python
 package, the examples and this manual) and this manual as a PDF.
 
 ### About this manual
@@ -65,7 +66,7 @@ package, the examples and this manual) and this manual as a PDF.
 | Chapters | What they cover |
 |---|---|
 | 1 … 3 | FANAHCOM, putting it on the board, the first steps |
-| 4 … 11 | The analog machine: how an analog computer works, the elements, the patch editor, the front panel, scaling, the rack, the board's inputs and outputs, the MAX1000 entry board |
+| 4 … 11 | The analog machine: how an analog computer works, the elements, the patch editor, the front panel, scaling, the rack, the board's inputs and outputs, the MAX1000 and Teensy 4.1 boards |
 | 12 … 19 | The Forth cores: the analog machine's words, the Forth window, the interpreter, how the Forth system works, every word of the kernel, examples, the differences from standard Forth, changing the kernel |
 | 20 | Python scripts |
 | 21, 22 | The hybrid examples, and how the parts share the board |
@@ -654,7 +655,14 @@ them at power-up (chapter 2).
 **Machine → Clear the board's startup patch** removes it, with its names; the board then waits
 in IC with nothing loaded.
 
-## The MAX1000 entry board
+## Other boards: MAX1000 and Teensy 4.1
+
+FANAHCOM is made for the Arty Z7-20 (and the PYNQ-Z2). The IDE also drives two smaller boards: a
+Trenz Electronic MAX1000 running FANACOM, the analog machine alone (section 11.1), and a PJRC
+Teensy 4.1 running FANAHCOM's microcontroller firmware, the analog machine with one Forth core
+(section 11.2).
+
+### The MAX1000 entry board
 
 FANAHCOM itself is for the Arty Z7-20; the IDE also drives a Trenz Electronic MAX1000 that
 runs FANACOM (its own release), without Forth, digital inputs or line in and out. The
@@ -735,6 +743,70 @@ configuration older than FANACOM 1.4 (logic version 1.1), an axis is a value
 set like an input's: the mouse wheel or a double click, −1 … +1.
 
 ![The example "MAX1000: tilt the board" in the rack: the ACCELEROMETER field beside the MAX1000's own](images/tilt-rack.png)
+
+### The Teensy 4.1
+
+The Teensy 4.1 (an NXP i.MX RT1062, one Arm Cortex-M7 at 600 MHz) runs FANAHCOM in software: the
+analog machine is a program in a timer interrupt, computing with the same numbers as the Arty, bit
+for bit, and **one** HF32 Forth core runs beside it in a simulator with the Arty's own Forth
+kernel. The IDE, the Forth and Python windows and the examples' programs work with it as they are.
+
+| | Arty Z7-20 | Teensy 4.1 |
+|---|---|---|
+| Analog machine | the full machine, in the FPGA | the full machine (16 integrators, 32 summers, …), in software |
+| Frame | 1 or 2 µs, exact to the crystal | 2, 5, 10 or 20 µs, chosen from the patch's size (the whole machine needs 20 µs) |
+| Forth | two HF32 cores at 50 MHz | one HF32 core, simulated: about 0.5 … 5 million instructions a second, less beside a busy patch |
+| Digital inputs D0 … D7, digital potentiometers | yes | yes |
+| Analog inputs, scope outputs, comparators | A0 … A8, IO0 … IO3, IO4 … IO7 | A0 … A8, four PWM outputs, four pins (below) |
+| Board's own | SW0, SW1, BTN0 … BTN3, LD4, LD5 | its LED, as LED0 |
+| Line in and line out | Pmod I2S2 | no |
+| Capture, stream, startup patch | yes | yes; the stream's buffer holds 8,192 samples (0.2 s at 40,000 a second), 1,048,576 with a PSRAM chip fitted |
+| Link | USB serial, 4,000,000 baud | USB (High Speed; the baud rate is ignored) |
+
+**Loading.** The firmware is `fanahcom.hex` from the release's Teensy archive. Start the
+**Teensy Loader** (free from PJRC, also part of Teensyduino), open the file with **File → Open HEX
+File**, connect the Teensy by USB and press the white button on the board: the loader writes the
+firmware and restarts the Teensy. A saved Forth source and a stored startup patch stay in the
+flash. If the Teensy Loader asks to press the button although FANAHCOM is running, the firmware
+is not answering (see below); the button always works.
+
+**Connecting.** **Machine → Board on** the Teensy's serial port (the Windows Device Manager lists
+it under *Ports* as a USB serial device). The IDE reads from the board which one it is: the
+status line shows the Teensy 4.1, and the palette, the rack and the frames switch to its machine.
+**Machine → SIM as Teensy 4.1** computes the same machine on the PC. Every example fits except
+*Switch, lag and LED* (the Arty's switch), *FANAHCOM: line in through a 1 kHz filter* (the Pmod
+I2S2) and *MAX1000: tilt the board*. A patch whose frame cannot keep up with its period is not
+stopped: the frames fall behind (they are counted), and the board keeps answering.
+
+**Pins** (3.3 V only: no pin is 5 V tolerant):
+
+| Pins | Use |
+|---|---|
+| 14, 15, 16, 17, 22, 24, 25, 40, 41 | analog inputs A0 … A8: 0 V = −1 MU, 1.65 V = 0, 3.3 V = +1 MU; each input about 40,000 … 50,000 conversions a second with all nine in use, more with fewer |
+| 2, 3, 4, 5 | scope channels A … D as PWM at 146.5 kHz (10 bits): −1 MU gives 0.33 V, +1 MU 2.97 V after a low-pass; use **two RC stages** at each pin (1 kΩ and 10 nF, twice), as one stage leaves a ripple of a few hundred millivolts |
+| 28, 29, 30, 31 | comparators C1 … C4: high when the comparator's control c was ≥ 0 |
+| 13 | the board's LED: the patch's lamp **LED0** (in the palette as *LED*), dark at 0 MU and below, full at +1 MU |
+
+The pins for I2S (7, 8, 20, 21, 23), SPI (11 … 13) and I2C (18, 19) are kept free for later use.
+
+**Forth on one core.** The Forth window shows *one Forth core*. Its board view is the Arty's
+shield and shows no live state with the Teensy, which reports none. The kernel is the Arty's, so
+its start-up line still reads *HF32 Forth on Arty Z7-20*. Everything of chapters 12 … 19 works, with these differences:
+
+- The words of the analog machine (`engine!`, `@value`, `d!`, `pot!`, `ic`, `op`, `single`, …)
+  and the timing words (`ms`, `ms@`, `us@`) act on the Teensy as on the Arty.
+- The words for the Arty's own peripherals (LEDs and buttons, shield pins, PWM, UART, SPI, I2C,
+  DDS, tone, XADC, pattern generator) run, but on the simulated core alone: they reach no pin of
+  the Teensy.
+- `core#` gives 0. The locks and `shared` work as on the Arty. There is no second core: `send`
+  fills its mailbox (32 cells, then it waits), and `receive` waits for ever. **Ctrl+R** restarts
+  the core out of any wait.
+- The saved source (up to 65,520 bytes, with autostart) and the stored name table are files in
+  the Teensy's flash.
+
+**When it stops answering.** The firmware has a watchdog: if it ever stops for 4 seconds, the
+Teensy restarts by itself and runs its startup patch and its saved source, as after a power-up.
+Connect again with **Machine → Board on**.
 
 ## Forth on the analog machine
 
@@ -3307,7 +3379,8 @@ The IDE's and the board's problems first, then the Forth cores'.
 | The IDE cannot connect | The board has not booted FANAHCOM (LD0 dark): check JP4 (QSPI) and the flash (chapter 2). Or another program has the board's serial port: close it. |
 | The Machine menu has no *Forth window* | The IDE is not connected to a FANAHCOM board: **Machine → Board on COMx** first. A board running FANACOM has no Forth cores. |
 | Turning a potentiometer does nothing on the board | It is a digital potentiometer (FORTH on its symbol): Forth sets it (chapter 12). Load the patch again to give it the panel's value. |
-| The patch is too big for the board | The status line says what is missing. The MAX1000 has half the Arty's elements (chapter 11). |
+| The patch is too big for the board | The status line says what is missing. The MAX1000 has half the Arty's elements, the Teensy 4.1 no switches, buttons or line in and out (chapter 11). |
+| The Teensy Loader asks to press the button | Press the white button on the Teensy: it starts the loader whatever the firmware does (section 11.2). |
 | A script stops with `FanahcomError` | The reason is in the message: an element not on the panel, a value outside its limits, or a patch with changes not saved in the IDE (`b.load` does not replace it). |
 | A script does not find the IDE | Start it from the Python window, or let `Board.connect()` start the IDE's program without a window; a terminal needs the package from the IDE's `python` folder (chapter 20). |
 | The analog outputs show a fast square wave | They are pulse streams: put the RC low-pass at each pin (section 10.2). |
@@ -3352,7 +3425,7 @@ In the **Forth cores**:
 
 | Property | Value |
 |---|---|
-| Board | Digilent Arty Z7-20 (Zynq-7020); the MAX1000 in chapter 11 |
+| Board | Digilent Arty Z7-20 (Zynq-7020); the MAX1000 and the Teensy 4.1 in chapter 11 |
 | **Analog machine** | |
 | Engine clock | 200 MHz (MAX1000: 100 MHz) |
 | Frame | 1 µs (1 MHz), 2 µs for very large patches, exact to the crystal |
@@ -3388,12 +3461,14 @@ In the **Forth cores**:
 | IDE | 1.1 |
 | Python package `fanahcom` | 1.1.0 |
 | Analog machine | FANACOM 1.3.1 (Arty Z7-20), with the hybrid link; the MAX1000's accelerometer from FANACOM 1.4 |
+| Teensy 4.1 firmware | 3.1: the analog machine in software, one Forth core, the stream and the board's LED; the hello says wrapper 2.2, firmware 3.1 |
 | Forth | ZYNQ-DualCore-FORTH32 4.2.1, with the machine's words |
 
 Limits of this version:
 
 - FANAHCOM is for the Arty Z7-20. The IDE still drives a MAX1000 entry board that
-  runs FANACOM, without Forth and digital inputs.
+  runs FANACOM, without Forth and digital inputs, and a Teensy 4.1 with one Forth core,
+  without line in and line out, switches and buttons (chapter 11).
 - A script's fast loop suits digital inputs and digital potentiometers (one word
   each); any other setting gives the board the whole panel again, a few times a
   second at most.
@@ -3422,6 +3497,9 @@ from ZYNQ-DualCore-FORTH32 4.2.1) and `hybrid` (what joins them). The README lis
 - for the PYNQ-Z2 (section 2.3), the same steps with the board option: `build_hw.tcl -tclargs
   pynq-z2`, `build_sw.tcl pynq-z2`, `build_boot.ps1 -Board pynq-z2`; its files go to
   `hybrid/build/pynq-z2`;
+- the Teensy 4.1's firmware: arduino-cli with PJRC's Teensy platform 1.62,
+  `mcu/teensy41/build.ps1 -Cli <arduino-cli> [-Port COMx]` (it builds the Forth kernel with Python 3
+  first; design/mcu-port.md describes the port);
 - this manual: `python tools/Build-Manual.py` (Python 3 with ReportLab);
 - the tests: the IDE's and engine's unit tests, the firmware's PC tests, the hybrid link and the
   Forth words against the engine's RTL (`hybrid/sim`), the Forth regression (RTL against the

@@ -251,7 +251,12 @@ The Ethernet port is not part of this draft; it could carry the same byte stream
 
 *Stage 4:* the Forth side is `forth.cpp` beside `fanahcom_main.cpp`. The wrapper level is 2.1: the IDE
 treats the Teensy as hybrid from there (the Arty's gate, wrapper 3.3 with firmware 2.0, is unchanged).
-The `board` request is refused until the board package of stage 5.
+
+*Stage 5:* firmware 3.1, wrapper level 2.2 (`HardwareImage.TeensyBoardVersion`): the board support
+and the stream (`BoardInfo.HasBoardSupport`, `CanStream` with a Teensy branch each). The `board`
+request stays refused: it reports the Arty's shield, which the Teensy does not have. Cold code (the
+requests, the messages, the set-up) is in flash (FLASHMEM): RAM1 gives code in 32 KB blocks, and a
+fourth block would take the stack's room.
 
 ## 7. The outside world
 
@@ -267,12 +272,13 @@ they treat the Arty; the hello reports wrapper level 2.0.
 | Comparator pins C1 … C4 | pins 28, 29, 30, 31, set after each frame: high while the comparator's control was ≥ 0 |
 | D0 … D7 | written by the Forth core, so they come with stage 4 |
 | Startup patch | a file in the program flash (LittleFS, 512 KB beside the firmware), the Arty's command 0x0A and format (`FPAT`, CRC-32); run at power-up before the link starts. Storing a patch pauses the frames for a moment (the flash is written with interrupts off) |
-| Keys and LEDs (board support) | the Teensy has one LED; switches, buttons and LEDs on a small carrier board (M6) |
-| Line in/out | Pmod I2S2 on SAI1, 48.8 kHz (stage 5); its pins 7, 8, 20, 21, 23 stay free, as do SPI (11 … 13) and I2C (18, 19) |
+| Keys and LEDs (board support) | *stage 5, the bare board (M6):* the Teensy's LED on pin 13 is the lamp LED0 at LED map 0 (0xF050), its brightness by PWM; no switches, buttons or RGB LEDs, so the profile has none |
+| Line in/out | *left out in stage 5 (decided by the user 2026-12-16):* it stays the Arty's; the pins of a later Pmod I2S2 on SAI1 (7, 8, 20, 21, 23) stay free, as do SPI (11 … 13; the LED shares 13) and I2C (18, 19) |
+| Stream | *stage 5:* the Arty wrapper's rule (every decimation-th OP frame, the four channels' bits 31:16) in the register machine; the frame interrupt fills a ring that command 0x08 empties: 1,048,576 samples in a PSRAM when one is fitted, else 8,192 in RAM (detected at start-up; the `version` answer's line `stream`) |
 
 All pins are 3.3 V and not 5 V tolerant. A carrier board with the RC filters, the input dividers,
 two switches, four buttons and two RGB LEDs would give the Teensy the Arty's board support
-(`BoardSupport.cs`); whether to build one is open (M6).
+(`BoardSupport.cs`); the user chose the bare board for now (M6).
 
 ## 8. Memory and flash
 
@@ -307,7 +313,7 @@ and the name table as files in the 8 MB beside the program.
 | M3 | Forth | **decided by the user 2026-12-15:** one Forth core; proposal for the form: the HF32 simulator in C running the unchanged kernel image (5.1, 5.4) |
 | M4 | Host link | proposal: USB serial with the multiplexed protocol of design 3.5; firmware line 3.0; Ethernet later |
 | M5 | Real time | proposal, confirmed by stage 1 (no late frame in 7.6 million, ±0.1 µs): the engine in the highest timer interrupt, on its own PIT vector (stage 2); overruns counted and reported (`ReadLate`) |
-| M6 | Carrier board | open: a small carrier (filters, dividers, keys, LEDs), or the bare Teensy with inputs and outputs only |
+| M6 | Carrier board | **decided by the user 2026-12-16:** the bare Teensy; its own LED is the only board element (LED0); line in/out left out |
 | M7 | Where it lives | proposal: in this repository: `mcu/engine` (the C model), `mcu/forth` (the simulator), `mcu/teensy41` (firmware); the profile in `BoardProfile.cs` |
 | M8 | Python on the board | proposal: not in this port; the PC package `fanahcom` works through the IDE as now |
 
@@ -329,8 +335,8 @@ Each stage is confirmed by the user before it starts.
 4. **Forth.** *Done 2026-12-16: design/mcu-results.md, section 10.* The simulated core in the firmware, D0 … D7, the hybrid link and the name table, the terminal,
    the saved source, the two-core words (5.4); HybridCheck and the three examples (sweep, shooting,
    plant) on the board.
-5. **Board support, line in/out, stream**, the manual chapter, a release with the Teensy's
-   firmware file.
+5. **Board support, stream**, the manual chapter, a release with the Teensy's firmware file. *Built
+   2026-12-16: design/mcu-results.md, section 11.* Line in/out left out (the user's choice).
 
 ## 12. Risks
 

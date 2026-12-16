@@ -6,6 +6,8 @@
 #include <string.h>
 
 enum { CAP_OFF, CAP_ARMED, CAP_RUNNING, CAP_DONE };
+
+void (*m_stream_push)(uint64_t sample);
 enum { AT_RUN_START = 1, AT_NEXT_FRAME = 2, ON_RISING_A = 3 };
 
 static int32_t sext25(uint64_t d) { return (int32_t)((uint32_t)(d & 0x1FFFFFF) << 7) >> 7; }
@@ -105,7 +107,12 @@ void m_write(ac_machine_t *m, uint32_t a, uint64_t d)
         m->pin_map[a - M_PIN_MAP] = (uint32_t)d & 0x1FF;
         return;
     }
+    if (a >= M_LED_MAP && a < M_LED_MAP + M_LEDS) {
+        m->led_map[a - M_LED_MAP] = (uint32_t)d & 0x1FF;
+        return;
+    }
     switch (a) {
+    case M_STREAM:        m->stream_decim = (uint32_t)d; m->stream_left = 0; return;   /* the next OP frame is sampled */
     case M_MODE:          if (d <= AC_HOLD) ac_set_mode(e, (int)d); return;
     case M_IC_FRAMES:     m->ic_frames = (int64_t)d; return;
     case M_OP_FRAMES:     m->op_frames = (int64_t)d; return;
@@ -149,6 +156,8 @@ uint64_t m_read(const ac_machine_t *m, uint32_t a)
         return m->pin_map[a - M_PIN_MAP] | (uint32_t)m_pin(m, (int)(a - M_PIN_MAP)) << 16;
     if (a >= M_READ_DAC && a < M_READ_DAC + 4)
         return m_dac(m, (int)(a - M_READ_DAC));
+    if (a >= M_LED_MAP && a < M_LED_MAP + M_LEDS)
+        return m->led_map[a - M_LED_MAP] | (uint32_t)m_led(m, (int)(a - M_LED_MAP)) << 16;
     if (a >= M_READ_CAPTURE) {
         uint32_t o = a - M_READ_CAPTURE, c = o >> 12, i = o & 0xFFF;
         return c < 4 ? m->capture[c][i] : 0;
@@ -196,6 +205,16 @@ static void capture(ac_machine_t *m)
     int32_t v[4];
     for (int c = 0; c < 4; c++)
         v[c] = e->values[m->cap_slots[c]];
+    if (m->stream_decim) {                         /* the stream (fanacom_top.v): every decimation-th OP frame */
+        if (m->stream_left == 0) {
+            m->stream_left = m->stream_decim - 1;
+            if (m_stream_push)
+                m_stream_push((uint64_t)((uint32_t)v[0] >> 16) | (uint64_t)((uint32_t)v[1] >> 16) << 16
+                              | (uint64_t)((uint32_t)v[2] >> 16) << 32 | (uint64_t)((uint32_t)v[3] >> 16) << 48);
+        } else {
+            m->stream_left--;
+        }
+    }
     if (m->cap_state == CAP_ARMED) {
         int edge = m->cap_prev_valid && m->cap_prev_a < 0 && v[0] >= 0;
         int timeout = m->cap_timeout != 0 && m->cap_waited >= m->cap_timeout;
@@ -256,4 +275,13 @@ uint16_t m_dac(const ac_machine_t *m, int c)
     int64_t s = (x - (x >> 2)) + ((x >> 4) - (x >> 6)) + (x >> 8);
     int64_t q = s >> 15;
     return (uint16_t)(q > 32767 ? 65535 : q < -32767 ? 1 : q + 32768);
+}
+
+uint16_t m_led(const ac_machine_t *m, int j)
+{
+    uint32_t map = m->led_map[j];
+    if (!(map & 0x100))
+        return 0;
+    int32_t v = m->e.values[map & 0xFF];
+    return (uint16_t)(v < 0 ? 0 : v >= 1 << 30 ? 65535 : v >> 14);
 }

@@ -839,6 +839,7 @@ static class StreamCheck
         foreach (var title in new[] { "Lorenz attractor", "Harmonic oscillator", "Low-pass filter (signal generator)" })
         {
             var doc = ExampleLibrary.All.First(x => x.Title == title).Build();
+            doc.Profile = info.Profile;                // the board's frames and table words
             var t = PanelCompiler.Build(doc).Table!;
             long d = Math.Max(1, (long)Math.Ceiling(t.Formats.FrameRate / H.StreamMaxRate));
             int[] slots = [.. Enumerable.Range(0, 4).Select(c => doc.Scope.Channels[c] is { } n && t.HasSlot(n) ? t.SlotOf(n) : 0)];
@@ -846,12 +847,12 @@ static class StreamCheck
             // the board: load in IC, start the stream, OP for 3 s, HOLD, everything read
             link.ResetEngine();
             var w = new List<HardwareWrite>();
-            w.AddRange(H.Load(t, 0));
+            w.AddRange(info.Profile.Load(t, 0));
             w.AddRange(H.InitialValues(t));
             w.Add(new(H.ClearStates, 0xFFFFF));
             w.Add(new(H.Bank, 0));
             w.Add(new(H.CaptureSlots, (ulong)(uint)slots[0] | (ulong)(uint)slots[1] << 8 | (ulong)(uint)slots[2] << 16 | (ulong)(uint)slots[3] << 24));
-            w.Add(new(H.Period, (ulong)H.PeriodClocks(t)));
+            w.Add(new(H.Period, (ulong)info.Profile.PeriodClocks(t)));
             link.WriteAll(w);
             Thread.Sleep(50);
             link.StreamStart(d);
@@ -1006,10 +1007,10 @@ static class KeysCheck
     public static int Run(BoardLink link, BoardInfo info, double seconds)
     {
         var profile = info.Profile;
-        bool serial = profile.Engine == EngineKind.Serial;
-        if (!serial && info.WrapperVersion < H.BoardSupportVersion)
+        bool serial = profile.Engine == EngineKind.Serial, teensy = profile.Engine == EngineKind.Software;
+        if (!info.HasBoardSupport)
         {
-            Console.WriteLine($"FAIL the board's wrapper {info.WrapperVersion:X8} has no board support (needs {H.BoardSupportVersion:X8})");
+            Console.WriteLine($"FAIL the board's wrapper {info.WrapperVersion:X8} has no board support (needs {(teensy ? H.TeensyBoardVersion : H.BoardSupportVersion):X8})");
             return 1;
         }
         int errors = 0;
@@ -1018,9 +1019,10 @@ static class KeysCheck
             Console.WriteLine($"{(ok ? "PASS" : "FAIL")} {what}");
             errors += ok ? 0 : 1;
         }
-        // the Arty: SW0, SW1, BTN0..BTN3 and six colours; the MAX1000: its button (BTN0, printed USER) and LED0..LED7
-        string[] keys = serial ? ["BTN0"] : ["SW0", "SW1", "BTN0", "BTN1", "BTN2", "BTN3"];
-        string[] colours = serial ? [.. Enumerable.Range(0, 8).Select(i => $"LED{i}")] : ["LD4 red", "LD4 green", "LD4 blue", "LD5 red", "LD5 green", "LD5 blue"];
+        // the Arty: SW0, SW1, BTN0..BTN3 and six colours; the MAX1000: its button (BTN0, printed USER) and LED0..LED7;
+        // the Teensy 4.1: its own LED (LED0), no keys
+        string[] keys = teensy ? [] : serial ? ["BTN0"] : ["SW0", "SW1", "BTN0", "BTN1", "BTN2", "BTN3"];
+        string[] colours = teensy ? ["LED0"] : serial ? [.. Enumerable.Range(0, 8).Select(i => $"LED{i}")] : ["LD4 red", "LD4 green", "LD4 blue", "LD5 red", "LD5 green", "LD5 blue"];
         int nk = keys.Length, nc = colours.Length;
         int negative = serial ? -1 : 1;                 // SW1 with off value -1
 
@@ -1084,6 +1086,21 @@ static class KeysCheck
             }
         }
         link.WriteAll([.. Enumerable.Range(0, nc).Select(n => new HardwareWrite(H.Value + valSlot[n], 0))]);
+        if (nk == 0)
+        {
+            // no keys (the Teensy 4.1): the LED's brightness by eye, full, half, a tenth, then off
+            Console.WriteLine("look at the board's LED: full for 2 s, half for 2 s, a tenth for 2 s, then dark");
+            foreach (int v in new[] { 1 << 30, 1 << 29, (1 << 30) / 10, 0 })
+            {
+                link.WriteOne(H.Value + valSlot[0], (ulong)(uint)v);
+                Thread.Sleep(v == 0 ? 300 : 2000);
+            }
+            Check((link.ReadOne(H.LedMap) >> 16) == 0, "LED0 dark at 0 MU");
+            link.WriteOne(H.LedMap, 0);
+            link.ResetEngine();
+            Console.WriteLine($"{(errors == 0 ? "ALL PASS" : "FAILED")}: the LED, {errors} failures");
+            return errors == 0 ? 0 : 1;
+        }
 
         // by hand: every key lights one colour by itself (the LED shows the key's own slot)
         for (int j = 0; j < nk; j++)

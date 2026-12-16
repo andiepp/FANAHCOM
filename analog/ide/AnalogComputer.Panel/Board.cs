@@ -198,7 +198,7 @@ public sealed class Board : IMachine
     public bool OutsideWorld => link.Info is { } i && (i.Profile.Engine == EngineKind.Serial || i.WrapperVersion >= H.OutsideWorldVersion);
 
     /// <summary>The board reads its switches and buttons and drives its RGB LEDs itself (design 6.11).</summary>
-    public bool BoardSupport => link.Info is { } i && (i.Profile.Engine == EngineKind.Serial || i.WrapperVersion >= H.BoardSupportVersion);
+    public bool BoardSupport => link.Info is { HasBoardSupport: true };
 
     /// <summary>FANAHCOM: the Forth cores write the digital inputs and digital potentiometers (design 3.6).</summary>
     public bool Hybrid => link.Info is { IsHybrid: true };

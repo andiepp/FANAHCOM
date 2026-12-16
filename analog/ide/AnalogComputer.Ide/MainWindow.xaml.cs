@@ -652,14 +652,19 @@ public partial class MainWindow : Window
             : s.Speed >= 0.98
             ? $"{SimName} · {RateText(table)} · real time"
             : string.Create(CultureInfo.InvariantCulture, $"{SimName} · {s.Speed:0.00}× real time");
+        bool teensy = board?.Profile.Engine == EngineKind.Software;
         MachineText.ToolTip = board is not null
-            ? $"The FPGA engine on the {board.Info?.BoardName ?? "board"}, firmware {board.Info?.FirmwareText}, engine clock {board.Info?.ClockHz / 1e6:0} MHz" +
-              (board.OutsideWorld
+            ? $"The {(teensy ? "software" : "FPGA")} engine on the {board.Info?.BoardName ?? "board"}, firmware {board.Info?.FirmwareText}, engine clock {board.Info?.ClockHz / 1e6:0} MHz" +
+              (board.OutsideWorld && teensy
+                  ? "\nAnalog inputs A0..A8 on pins 14, 15, 16, 17, 22, 24, 25, 40, 41 (1.65 V = 0, 0..3.3 V = -1..+1)," +
+                    "\nscope channels A..D as PWM on pins 2..5 (after an RC filter 1.65 V = 0, 1.32 V per unit), comparators C1..C4 on pins 28..31"
+                  : board.OutsideWorld
                   ? "\nAnalog inputs A0..A8 from the board's analog pins (A0..A5: 1.65 V = 0, 0..3.3 V = -1..+1" +
                     (board.Info?.IsPynqZ2 == true ? "; A6..A8 on the Raspberry Pi header, 0..1 V" : "") + ")," +
                     "\nscope channels A..D as voltages on IO0..IO3 (1.65 V = 0, 1.32 V per unit), comparators C1..C4 on IO4..IO7"
                   : "") +
-              (board.BoardSupport ? "\nthe board's switches SW0, SW1, buttons BTN0..BTN3 and RGB LEDs LD4, LD5" : "") +
+              (board.BoardSupport && teensy ? "\nthe board's own LED (pin 13) as the lamp LED0"
+               : board.BoardSupport ? "\nthe board's switches SW0, SW1, buttons BTN0..BTN3 and RGB LEDs LD4, LD5" : "") +
               (board.Streaming ? $"\nscope: the stream, {board.StreamSamples:N0} samples, {board.StreamLost:N0} lost" : "")
             : s.Speed >= 0.98 ? null : "the PC is too slow for real time";
         TimeText.Text = string.Create(CultureInfo.InvariantCulture, $"t = {s.RunTime:0.000} s");
@@ -687,7 +692,7 @@ public partial class MainWindow : Window
         MachineMenu.Items.Clear();
         // SIM computes as either board's machine: its size and frames, bit for bit (design 4.12)
         foreach (var (profile, key, what) in new[] { (BoardProfile.ArtyZ7, "_SIM", "the full machine"), (BoardProfile.Max1000, "S_IM", "the small machine"),
-                                                     (BoardProfile.Teensy41, "SI_M", "the full machine, 2 … 20 µs frames") })
+                                                     (BoardProfile.Teensy41, "SI_M", "the full machine with one LED, 2 … 20 µs frames") })
         {
             var simItem = new MenuItem { Header = $"{key} as {profile.Name} – {what} on this PC", IsCheckable = true, IsChecked = board is null && doc.Profile == profile };
             simItem.Click += (_, _) =>

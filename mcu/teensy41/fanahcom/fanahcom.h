@@ -30,6 +30,8 @@ void answer(uint8_t cmd, uint8_t status);              // a FANACOM answer with 
 // 6 the core's program counter; bit 31 set while a step runs.
 #include <CrashReport.h>
 #define TRACE(n, v) CrashReport.breadcrumb((n), (v))
-extern char crash_text[];                              // the last start's crash report ("" for none)
+extern char crash_text[];
+uint32_t stream_samples();                             // the stream's ring: samples, and where (fanahcom_main.cpp)
+bool stream_in_psram();                              // the last start's crash report ("" for none)
 
 #endif

@@ -67,6 +67,9 @@ extern "C" {
 #define M_INPUT_MAP       0xF000          /* + n: write [7:0] slot, [8] on, [31:16] zero code; read [15:0] result, [31:16] count */
 #define M_PIN_MAP         0xF010          /* + k: write [7:0] a comparator's output slot, [8] on; read [8:0], [16] the pin */
 #define M_READ_DAC        0xF020          /* + c: [15:0] the output code of the capture's channel c */
+#define M_STREAM          0xF030          /* write: decimation (OP frames per sample, 0: off); the firmware empties its ring */
+#define M_LED_MAP         0xF050          /* + j: write [7:0] the slot it shows, [8] on; read [8:0], [31:16] its code */
+#define M_LEDS            6               /* the Arty's LD4 r, g, b, LD5 r, g, b; the Teensy 4.1 uses LED map 0 */
 
 typedef struct {
     ac_engine_t e;
@@ -96,7 +99,18 @@ typedef struct {
     uint16_t input_result[M_INPUTS];
     uint16_t input_count[M_INPUTS];
     uint32_t pin_map[M_PINS];
+
+    /* the stream (the Arty wrapper's 0xF030): every decimation-th OP frame, the four channels */
+    uint32_t stream_decim, stream_left;
+
+    /* the board support package's LEDs (0xF050) */
+    uint32_t led_map[M_LEDS];
 } ac_machine_t;
+
+/* The stream's samples go here as they come (the firmware's ring; NULL: none). A sample is the four
+ * capture channels after an OP frame, 16 bits each (value >> 16): A in [15:0], B [31:16], C, D above,
+ * as the Arty's FIFO keeps them. Not part of the machine, so m_init keeps it. */
+extern void (*m_stream_push)(uint64_t sample);
 
 /* A fresh machine: no table, IC, step mode, the capture off (the Arty's engine reset). */
 void m_init(ac_machine_t *m);
@@ -111,6 +125,8 @@ void m_input(ac_machine_t *m, int n, uint16_t result);
 int m_pin(const ac_machine_t *m, int k);
 /* The output code of channel c (A..D): its capture slot's value, -1.25..+1.25 MU on 1..65535 (HardwareImage.DacCode). */
 uint16_t m_dac(const ac_machine_t *m, int c);
+/* LED map j's brightness: its slot's value, 0 at 0 MU and below, 65535 from +1 MU (HardwareImage.LedCode); 0 when off. */
+uint16_t m_led(const ac_machine_t *m, int j);
 
 #ifdef __cplusplus
 }
