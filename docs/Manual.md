@@ -7,7 +7,7 @@ and read its results, the way the hybrid installations of the 1960s paired an an
 with a digital one. This manual covers all of it: the IDE and the analog machine, the Forth
 cores and their window, Python scripts, and how the parts work together.
 
-As of 2026-12-15, for FANAHCOM 1.1 with firmware 2.2.
+As of 2026-12-16, for FANAHCOM 1.2 with firmware 2.2 (Teensy 4.1: firmware 3.1).
 
 ![The patch editor with the harmonic oscillator](images/editor.png)
 
@@ -563,7 +563,7 @@ The analog input elements A0 … A8 read the board's analog pins:
 | A0 … A5 | shield pins A0 … A5 | 0 V = −1 MU, 1.65 V = 0, 3.3 V = +1 MU |
 | A6, A7, A8 | the differential pairs A6/A7, A8/A9, A10/A11 | 0 … 1 V between the two pins |
 
-Each input is converted about 50,000 times a second (the XADC also measures the chip's
+Each input is converted about 42,000 times a second (the XADC also measures the chip's
 temperature and supplies for the Forth cores, section 16.12). Do not apply more than
 3.3 V or less than 0 V to the pins.
 
@@ -3294,7 +3294,7 @@ The analog machine, the two Forth cores and the IDE share one board. This table 
 |---|---|
 | Engine registers | The IDE (through the ARM) and the Forth cores (hybrid link), between two frames; the Forth words take lock 7. |
 | LEDs LD0 … LD3, LD4/LD5, shield IO0 … IO7 | The analog machine after reset (lamps, outputs, comparator pins). An owner register (engine address 0xF060) gives them to the Forth cores: bits 3..0 LD3 … LD0, 7..4 IO3 … IO0, 11..8 IO7 … IO4, 12 LD4/LD5, for example `$F 0 $F060 engine!` for LD0 … LD3. A pin the analog machine drives counts as taken in the Forth pin table; Forth can still read it. |
-| XADC (A0 … A8, temperature, supplies) | One converter for both: the analog machine reads the inputs, the Forth cores get every result too (the inputs about 50 kS/s each). |
+| XADC (A0 … A8, temperature, supplies) | One converter for both: the analog machine reads the inputs, the Forth cores get every result too (the inputs about 42 kS/s each). |
 | Audio jack | The Forth cores' tone generator (`tone`, `wave`, `volume`, `beep`). The engine's audio output register (0xF058) plays a value slot instead while it is on. |
 | Switches, buttons | Both read them. |
 | Pmod JA | The analog machine's codec for a Pmod I2S2 after reset (line in and out, section 10.5). The owner register's bit 13 (Forth: `ja-pg`, back with `ja-line`) gives JA to the Forth pattern generator's channels 0..7 and stops the codec. |
@@ -3437,7 +3437,7 @@ In the **Forth cores**:
 | Signal generators | 48-bit phase, frequency steps of 3.6·10⁻⁹ Hz, up to 50 kHz |
 | Capture | 4 channels × 4096 samples, full 32-bit values |
 | Stream | 4 channels × 16 bit, up to 40,000 samples a second, continuous |
-| Analog inputs | 9, 12 bit, about 50 kS/s each |
+| Analog inputs | 9, 12 bit, about 42 kS/s each |
 | Analog outputs | 4, sigma-delta at 25 MHz, 0 … 3.3 V for ±1.25 MU |
 | Link | USB serial, 4,000,000 baud |
 | Startup patch | in the QSPI flash, up to 1 MB, CRC-checked, with its names |
@@ -3456,10 +3456,10 @@ In the **Forth cores**:
 
 | | Version |
 |---|---|
-| FANAHCOM | 1.1 (1.0: without line in and line out) |
+| FANAHCOM | 1.2 (1.1: without the PYNQ-Z2's boot image and the Teensy 4.1; 1.0: without line in and line out) |
 | Firmware (ARM program) | 2.2, continuing FANACOM's numbering; the hello says wrapper 3.4, firmware 2.2 and the board (2.1: without the board, read as an Arty Z7-20; 2.0: without line in and line out) |
-| IDE | 1.1 |
-| Python package `fanahcom` | 1.1.0 |
+| IDE | 1.2 |
+| Python package `fanahcom` | 1.2.0 |
 | Analog machine | FANACOM 1.3.1 (Arty Z7-20), with the hybrid link; the MAX1000's accelerometer from FANACOM 1.4 |
 | Teensy 4.1 firmware | 3.1: the analog machine in software, one Forth core, the stream and the board's LED; the hello says wrapper 2.2, firmware 3.1 |
 | Forth | ZYNQ-DualCore-FORTH32 4.2.1, with the machine's words |

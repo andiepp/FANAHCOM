@@ -50,15 +50,20 @@ print(r.peak["S1"], r.capture["S1"][:5])
 
 The [releases page](https://github.com/andiepp/FANAHCOM/releases) has:
 
-- **FANAHCOM-Board-1.1.zip**: the boot image for the Arty Z7-20's flash and the script that
+- **FANAHCOM-Board-1.2.zip**: the boot image for the Arty Z7-20's flash and the script that
   writes it (AMD Vitis 2023.2 needed for that, free of charge);
-- **FANAHCOM-IDE-1.1-win-x64.zip**: the IDE for Windows 10/11 (64 bit, no installation, its
+- **FANAHCOM-Board-PYNQ-Z2-1.2.zip**: the same for a TUL **PYNQ-Z2** (the same Zynq-7020; no PWM
+  audio, no analog inputs A6 … A11, manual section 2.3);
+- **FANAHCOM-Board-Teensy41-1.2.zip**: the firmware for a PJRC **Teensy 4.1**, written with the
+  Teensy Loader (manual section 11.2);
+- **FANAHCOM-IDE-1.2-win-x64.zip**: the IDE for Windows 10/11 (64 bit, no installation, its
   own .NET runtime), with the Python package, the examples and the manual;
-- **FANAHCOM-Manual-1.1.pdf**: the user manual.
+- **FANAHCOM-Manual-1.2.pdf**: the user manual.
 
-FANAHCOM also runs on a TUL **PYNQ-Z2** (the same Zynq-7020; no PWM audio, no analog inputs
-A6 … A11, manual section 2.3). Its boot image comes as **FANAHCOM-Board-PYNQ-Z2-…zip** from the
-next release on; until then build it with the board option `pynq-z2`.
+On the **Teensy 4.1** (one Cortex-M7 at 600 MHz) FANAHCOM runs in software: the same analog
+machine, bit for bit, in frames of 2 … 20 µs, and one Forth core in a simulator of the HF32
+with the same kernel; no line in and out, and the board's LED is its only element of its own.
+The examples' Forth programs run on it unchanged.
 
 ## Examples
 
@@ -81,7 +86,8 @@ to line out (manual, section 10.5):
 | `hybrid` | what joins them: the FPGA top level and pins, the ARM firmware, the hybrid link's tests, tools, the board tests of line in and out (`hybrid/board`) |
 | `python` | the package `fanahcom` and its tests |
 | `examples` | the examples |
-| `design` | the design and its decisions (`design.md`; line in and out: `pmod-i2s2.md`) |
+| `mcu` | the Teensy 4.1 port: the engine in C, the HF32 simulator, the firmware (`mcu/teensy41`) |
+| `design` | the design and its decisions (`design.md`; line in and out: `pmod-i2s2.md`; the Teensy 4.1: `mcu-port.md`, `mcu-results.md`) |
 | `docs` | the user manual |
 
 ## Building
@@ -99,7 +105,9 @@ From the repository's folder, with the tools on the PATH (or their folders given
    Python package `reportlab`), `python analog/tools/Build-Manual.py` (the IDE's own) and
    `python forth/tools/manual_pdf.py` (the Forth window's); these two need the Python package
    `markdown` and Microsoft Edge.
-6. **The release archives**: `.\tools\Make-Release.ps1`.
+6. **The Teensy 4.1's firmware** (arduino-cli with PJRC's Teensy platform 1.62; builds the Forth
+   kernel with Python 3 first): `.\mcu\teensy41\build.ps1 -Cli <arduino-cli> [-Port COMx]`.
+7. **The release archives**: `.\tools\Make-Release.ps1`.
 
 ## Tests
 

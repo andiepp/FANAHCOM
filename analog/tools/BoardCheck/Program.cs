@@ -767,11 +767,12 @@ static class IoCheck
         link.WriteAll(w);
         Thread.Sleep(100);
 
-        // every input converts: about 87 kS/s each on the Arty, 31 kS/s on the MAX1000 (1 MS/s, 4 conversions an input, 8 inputs);
+        // every input converts: about 50 kS/s each on FANAHCOM's Arty (its XADC also serves the Forth cores, design.md:
+        // FANACOM's 87 kS/s slow to about 50), 31 kS/s on the MAX1000 (1 MS/s, 4 conversions an input, 8 inputs);
         // on the Teensy each ADC converts every 5 µs on its own timer, its inputs in turn: 5 on ADC1 (A0..A2, A5, A6:
         // 40 kS/s), 4 on ADC2 (A3, A4, A7, A8: 50 kS/s); 45 kS/s with the same margins
         bool software = profile.Engine == EngineKind.Software;
-        double nominal = serial ? 1e6 / 32 : software ? 45e3 : 87e3;
+        double nominal = serial ? 1e6 / 32 : software ? 45e3 : 50e3;
         var watch = Stopwatch.StartNew();
         var c0 = link.ReadBlock(H.InputMap, inputs);
         Thread.Sleep(300);
