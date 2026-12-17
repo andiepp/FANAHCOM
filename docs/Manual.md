@@ -7,7 +7,7 @@ and read its results, the way the hybrid installations of the 1960s paired an an
 with a digital one. This manual covers all of it: the IDE and the analog machine, the Forth
 cores and their window, Python scripts, and how the parts work together.
 
-As of 2026-12-17, for FANAHCOM 1.2 with firmware 2.3 (Teensy 4.1: firmware 3.1).
+As of 2026-12-17, for FANAHCOM 1.3 with firmware 2.3 (Teensy 4.1: firmware 3.1).
 
 ![The patch editor with the harmonic oscillator](images/editor.png)
 

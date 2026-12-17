@@ -12,6 +12,10 @@ paired an analog machine with a digital one:
   inputs and potentiometers, starts runs and reads values between two frames;
 - **stereo line in and line out** with a Digilent Pmod I2S2 on header JA (24 bit, 48.828 or
   97.656 kHz): patch elements for the analog machine, sample words for the Forth cores;
+- **DC-coupled analog in and out** with a Digilent PmodAD1 and PmodDA2 in the lower rows of JA
+  and JB (2 + 2 channels, 12 bit, 1 MS/s, 0 … 3.3 V): the A/D inputs AD0, AD1 and the D/A
+  outputs DA0, DA1 in a patch, `ad@` and `da!` in Forth; the upper rows stay with the Forth
+  pattern generator;
 - **on the PC**: the IDE with its Forth window and a Python window, and the package
   `fanahcom` for Python scripts, notebooks and numpy.
 
@@ -42,7 +46,11 @@ print(r.peak["S1"], r.capture["S1"][:5])
   </tr>
   <tr>
     <td width="50%" align="center"><img src="docs/images/readme/line-rack.png" alt="Line in through a 1 kHz filter to line out, on the rack with the Pmod I2S2’s plates"><br><sub>Line in through a 1 kHz filter to line out, on the rack with the Pmod I2S2’s plates</sub></td>
+    <td width="50%" align="center"><img src="docs/images/readme/pmod-rack.png" alt="An integrator in a loop through the PmodDA2 and the PmodAD1, on the rack with their plates"><br><sub>An integrator in a loop through the PmodDA2 and the PmodAD1, on the rack with their plates</sub></td>
+  </tr>
+  <tr>
     <td width="50%" align="center"><img src="docs/images/readme/lorenz.png" alt="The Lorenz attractor on the analog machine"><br><sub>The Lorenz attractor on the analog machine</sub></td>
+    <td width="50%"></td>
   </tr>
   <tr>
     <td width="50%" align="center"><img src="docs/images/readme/teensy-lorenz.png" alt="The Lorenz attractor computed in real time on a Teensy 4.1"><br><sub>The Lorenz attractor computed in real time on a Teensy 4.1</sub></td>
@@ -54,19 +62,19 @@ print(r.peak["S1"], r.capture["S1"][:5])
 
 The [releases page](https://github.com/andiepp/FANAHCOM/releases) has:
 
-- **FANAHCOM-Board-1.2.zip**: the boot image for the Arty Z7-20's flash and the script that
+- **FANAHCOM-Board-1.3.zip**: the boot image for the Arty Z7-20's flash and the script that
   writes it (AMD Vitis 2023.2 needed for that, free of charge);
-- **FANAHCOM-Board-PYNQ-Z2-1.2.zip**: the same for a TUL **PYNQ-Z2** (the same Zynq-7020; no PWM
+- **FANAHCOM-Board-PYNQ-Z2-1.3.zip**: the same for a TUL **PYNQ-Z2** (the same Zynq-7020; no PWM
   audio, no analog inputs A6 … A11, manual section 2.3);
-- **FANAHCOM-Board-Teensy41-1.2.zip**: the firmware for a PJRC **Teensy 4.1**, written with the
+- **FANAHCOM-Board-Teensy41-1.3.zip**: the firmware for a PJRC **Teensy 4.1**, written with the
   Teensy Loader (manual section 11.2);
-- **FANAHCOM-IDE-1.2-win-x64.zip**: the IDE for Windows 10/11 (64 bit, no installation, its
+- **FANAHCOM-IDE-1.3-win-x64.zip**: the IDE for Windows 10/11 (64 bit, no installation, its
   own .NET runtime), with the Python package, the examples and the manual;
-- **FANAHCOM-Manual-1.2.pdf**: the user manual.
+- **FANAHCOM-Manual-1.3.pdf**: the user manual.
 
 On the **Teensy 4.1** (one Cortex-M7 at 600 MHz) FANAHCOM runs in software: the same analog
 machine, bit for bit, in frames of 2 … 20 µs, and one Forth core in a simulator of the HF32
-with the same kernel; no line in and out, and the board's LED is its only element of its own.
+with the same kernel; no line in and out, no Pmod converters, and the board's LED is its only element of its own.
 The examples' Forth programs run on it unchanged.
 
 ## Examples
@@ -87,11 +95,11 @@ to line out (manual, section 10.5):
 |---|---|
 | `analog` | the analog machine and the IDE, from FANACOM 1.3.1 (with 1.4's MAX1000 accelerometer): engine library and tests, IDE, FPGA engine, the IDE's manual |
 | `forth` | the Forth cores, the kernel, the Forth app (the IDE's Forth window) and its manual, from ZYNQ-DualCore-FORTH32 4.2.1 |
-| `hybrid` | what joins them: the FPGA top level and pins, the ARM firmware, the hybrid link's tests, tools, the board tests of line in and out (`hybrid/board`) |
+| `hybrid` | what joins them: the FPGA top level and pins, the ARM firmware, the hybrid link's tests, tools, the board tests of line in and out and of the PmodAD1/DA2 (`hybrid/board`) |
 | `python` | the package `fanahcom` and its tests |
 | `examples` | the examples |
 | `mcu` | the Teensy 4.1 port: the engine in C, the HF32 simulator, the firmware (`mcu/teensy41`) |
-| `design` | the design and its decisions (`design.md`; line in and out: `pmod-i2s2.md`; the Teensy 4.1: `mcu-port.md`, `mcu-results.md`) |
+| `design` | the design and its decisions (`design.md`; line in and out: `pmod-i2s2.md`; the PmodAD1/DA2: `pmod-ad1-da2.md`; the Teensy 4.1: `mcu-port.md`, `mcu-results.md`) |
 | `docs` | the user manual |
 
 ## Building
@@ -121,9 +129,10 @@ From the repository's folder, with the tools on the PATH (or their folders given
 | Firmware parts on the PC | `.\hybrid\sw\test\run_tests.ps1` |
 | The hybrid link and the Forth words against the engine's RTL | `.\hybrid\sim\run_link_test.ps1` and `-Test names` (Vivado's simulator, about 15 minutes each) |
 | Line in and out | `.\analog\fpga\sim\run_i2s2.ps1` (the codec block against a model of the chips), `.\hybrid\sim\run_line_test.ps1` (Forth's samples through the whole design, looped back) |
+| The PmodAD1 and PmodDA2 | `.\analog\fpga\sim\run_pmodad.ps1` (the block against models of both chips), `.\hybrid\sim\run_pmodad_test.ps1` (the Forth words through the whole design, D/A looped to A/D) |
 | The Forth cores | `forth/sim/run_regress.ps1`, `run_dual.ps1`, `run_periph.ps1` (RTL against the instruction set simulator) |
 | The Python package | `python -m unittest discover -s python/tests` (on the SIM; with `FANAHCOM_TEST_PORT` set to the board's serial port also on the board) |
-| On the board | `dotnet run --project hybrid/tools/HybridCheck -- <port>` (the machine's Forth words through the IDE's own board code), `-- --forth <port> <patch> <program.fs>` (a Forth program; `hybrid/board` has the line in and out tests, with a cable from line out to line in) |
+| On the board | `dotnet run --project hybrid/tools/HybridCheck -- <port>` (the machine's Forth words through the IDE's own board code), `-- --forth <port> <patch> <program.fs>` (a Forth program; `hybrid/board` has the line in and out tests, with a cable from line out to line in, and the PmodAD1/DA2 tests, with wires from the DA2's outputs to the AD1's inputs) |
 
 ## Licence
 

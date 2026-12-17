@@ -817,7 +817,7 @@ public sealed class RackView : FrameworkElement
                 var win = new Rect(b.X + 3, b.Y + 50, b.Width - 6, 18);
                 Retro.Recess(dc, win, Retro.C("#101214"), 2);
                 Center(v.ToString("+0.00;−0.00;0.00", CultureInfo.InvariantCulture), 11, Retro.C("#F3F0E6"), win.Y + 2, Retro.Mono);
-                Center(el is { Unipolar: true } ? "0 … 1" : "± 1", 10, Retro.Alpha(Cream, 0.8), b.Y + 76);
+                Center(el is { Unipolar: true } ? "0  +1" : "−1  +1", 10, Retro.Alpha(Cream, 0.8), b.Y + 76);
                 Jack(new Point(b.X + b.Width / 2, b.Y + 160), "#3D7EC4");
                 break;
             }
@@ -828,7 +828,7 @@ public sealed class RackView : FrameworkElement
                 var win = new Rect(b.X + 3, b.Y + 74, b.Width - 6, 18);
                 Retro.Recess(dc, win, Retro.C("#101214"), 2);
                 Center(v is { } x ? x.ToString("+0.00;−0.00;0.00", CultureInfo.InvariantCulture) : "FORTH", v is null ? 9.5 : 11, Retro.C("#F3F0E6"), win.Y + (v is null ? 2.5 : 2), Retro.Mono);
-                Center(el is { Unipolar: true } ? "0 … 1" : "± 1", 10, Retro.Alpha(Cream, 0.8), b.Y + 100);
+                Center(el is { Unipolar: true } ? "0  +1" : "−1  +1", 10, Retro.Alpha(Cream, 0.8), b.Y + 100);
                 Jack(new Point(b.X + b.Width / 2, b.Y + 160), "#4CA05A");
                 break;
             }

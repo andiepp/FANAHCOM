@@ -274,7 +274,7 @@
 
         <Grid Margin="8,10,8,8">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition x:Name="PaletteColumn" Width="190" />
+                <ColumnDefinition x:Name="PaletteColumn" Width="208" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="8" />
                 <ColumnDefinition Width="470" MinWidth="280" />
@@ -295,10 +295,14 @@
                     <TextBlock DockPanel.Dock="Top" x:Name="DrawerCaption" Style="{StaticResource Caption}" Text="MODULES" Margin="2,0,0,6" />
                     <TextBlock DockPanel.Dock="Bottom" x:Name="DrawerHelp" TextWrapping="Wrap" Foreground="#3E4955" FontSize="11.5" Margin="2,8,0,0"
                                Text="Click a module, then click on the panel (Shift keeps placing). Drag from an output to an input to plug a cord. Mouse wheel turns a potentiometer (Shift: fine), double click types a value. Right click for weights, time scale and scope channel; 1 to 4 puts the selected element on a channel. R turns the selected symbol (Shift+R back); drag a cord's segment to move it." />
-                    <Grid>
-                        <StackPanel x:Name="PalettePanel" />
-                        <StackPanel x:Name="LibraryPanel" Visibility="Collapsed" />
-                    </Grid>
+                    <!-- the list scrolls when the window is too short for it: the help text never covers an entry -->
+                    <ScrollViewer x:Name="DrawerScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                  Focusable="False" PanningMode="VerticalOnly">
+                        <Grid>
+                            <StackPanel x:Name="PalettePanel" />
+                            <StackPanel x:Name="LibraryPanel" Visibility="Collapsed" />
+                        </Grid>
+                    </ScrollViewer>
                 </DockPanel>
             </Border>
 
