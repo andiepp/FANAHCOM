@@ -169,7 +169,7 @@ public sealed class Board : IMachine
     {
         if (link.Info is not { CanStorePatch: true })
             throw new BoardException("the board's firmware keeps no startup patch (firmware 1.1 does)");
-        var (writes, error) = StartupPatch.Build(doc, runMode, run, requested, BoardSupport, Line);
+        var (writes, error) = StartupPatch.Build(doc, runMode, run, requested, BoardSupport, Line, Pmod);
         if (writes is null)
             throw new BoardException(error ?? "the patch does not build");
         link.StoreStartupPatch(writes);
@@ -206,6 +206,9 @@ public sealed class Board : IMachine
     /// <summary>FANAHCOM: the board's image has the Pmod I2S2 codec (design/pmod-i2s2.md).</summary>
     public bool Line => link.Info is { IsHybrid: true } i && i.WrapperVersion >= H.LineVersion;
 
+    /// <summary>FANAHCOM: the board's image has the PmodAD1 and PmodDA2 (design/pmod-ad1-da2.md).</summary>
+    public bool Pmod => link.Info is { IsHybrid: true } i && i.WrapperVersion >= H.PmodVersion;
+
     /// <summary>The board reads its accelerometer into the patch (the MAX1000 from logic version 1.1, which its
     /// hello sends in the firmware field); on an older image the axes are values the IDE sets, as in SIM.</summary>
     public bool Accelerometer => link.Info is { } i && i.Profile.Capacity.Accels > 0 && i.Firmware >= SerialImage.AccelVersion;
@@ -232,6 +235,7 @@ public sealed class Board : IMachine
         var digitals = doc.Elements.Where(e => e.Kind == ElementKind.Digital).Select(e => (e.Name, e.Setting)).ToArray();
         var digitalPots = doc.Elements.Where(e => e.Kind == ElementKind.Potentiometer && e.Digital).Select(e => e.Name).ToHashSet();
         var lineIns = doc.Elements.Where(e => e.Kind == ElementKind.LineIn).Select(e => (e.Name, e.Setting)).ToArray();
+        var pmodIns = doc.Elements.Where(e => e.Kind == ElementKind.PmodIn).Select(e => (e.Name, e.Setting)).ToArray();
         var names = NameTable.Snapshot(doc);
         // the board support package: switches and buttons by their wrapper index, LED colours and their sources
         var keys = doc.Elements.Where(e => Panel.BoardSupport.IsKey(e.Kind))
@@ -249,6 +253,7 @@ public sealed class Board : IMachine
         var old = Table;
         Table = table;
         var lineMaps = Panel.BoardSupport.LineWrites(doc, table);
+        var pmodMaps = Panel.BoardSupport.PmodWrites(doc, table);
         commands.Enqueue(() =>
         {
             haltOnOverload = halt;
@@ -332,6 +337,14 @@ public sealed class Board : IMachine
                 writes.AddRange(lineMaps);
             else
                 foreach (var (name, value) in lineIns)    // an image without the codec: the panel's values, as in SIM
+                    if (table.HasSlot(name))
+                        writes.Add(new(H.Value + table.SlotOf(name), (ulong)table.Formats.ToValue(Math.Clamp(value, -1, 1)) & 0xFFFF_FFFF));
+            // FANAHCOM: the PmodAD1 writes AD0/AD1 into their slots, the PmodDA2 plays DA0/DA1's sources; a D/A
+            // output without a cord is left to the Forth cores (design/pmod-ad1-da2.md)
+            if (Pmod)
+                writes.AddRange(pmodMaps);
+            else
+                foreach (var (name, value) in pmodIns)    // an image without them: the panel's values, as in SIM
                     if (table.HasSlot(name))
                         writes.Add(new(H.Value + table.SlotOf(name), (ulong)table.Formats.ToValue(Math.Clamp(value, -1, 1)) & 0xFFFF_FFFF));
             if (Accelerometer)

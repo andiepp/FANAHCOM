@@ -8,12 +8,13 @@ namespace AnalogComputer.Panel;
 /// it running as it runs now, so the board's ARM program can replay them from its flash at power-up.
 /// The table, initial values, the analog inputs and comparator pins (4.10), the outputs' channels (the
 /// scope's channels A..D), the switches, buttons and LEDs on a board with the package (6.11), FANAHCOM's
-/// line in and line out on a board with the codec (design/pmod-i2s2.md), the frame period, then REP or a
+/// line in and line out on a board with the codec (design/pmod-i2s2.md), the PmodAD1's and PmodDA2's maps
+/// on a board with them (design/pmod-ad1-da2.md), the frame period, then REP or a
 /// single run with their IC and OP times, or a mode set by hand.
 /// </summary>
 public static class StartupPatch
 {
-    public static (List<HardwareWrite>? Writes, string? Error) Build(PanelDocument doc, RunMode runMode, RunSettings run, Mode manual, bool boardSupport = false, bool line = false)
+    public static (List<HardwareWrite>? Writes, string? Error) Build(PanelDocument doc, RunMode runMode, RunSettings run, Mode manual, bool boardSupport = false, bool line = false, bool pmod = false)
     {
         var (table, error) = PanelCompiler.Build(doc);
         if (table is null)
@@ -42,6 +43,12 @@ public static class StartupPatch
         else
             foreach (var li in doc.Elements.Where(e => e.Kind == ElementKind.LineIn && table.HasSlot(e.Name)))
                 w.Add(new(H.Value + table.SlotOf(li.Name), (ulong)table.Formats.ToValue(Math.Clamp(li.Setting, -1, 1)) & 0xFFFF_FFFF));
+        // FANAHCOM: the PmodAD1 writes AD0/AD1, the PmodDA2 plays DA0/DA1's sources; without them, the panel values
+        if (pmod)
+            w.AddRange(BoardSupport.PmodWrites(doc, table));
+        else
+            foreach (var ad in doc.Elements.Where(e => e.Kind == ElementKind.PmodIn && table.HasSlot(e.Name)))
+                w.Add(new(H.Value + table.SlotOf(ad.Name), (ulong)table.Formats.ToValue(Math.Clamp(ad.Setting, -1, 1)) & 0xFFFF_FFFF));
         // the outputs IO0..IO3 follow the capture's channel slots; a channel that is off reads a slot kept at 0
         int zero = table.SlotNames.Length < H.MaxSlots ? H.ZeroSlot : 0;
         w.Add(new(H.Value + zero, 0));

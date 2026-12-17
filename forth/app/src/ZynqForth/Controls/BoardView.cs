@@ -80,6 +80,7 @@ public sealed class BoardView : FrameworkElement
 
         const double left = 826;
         Label(dc, "PMOD · PATTERN", left - 20, 34, text, 10);
+        string?[] taken = pg?.Taken ?? new string?[16];     // FANAHCOM 2.3: the converters' pins
         foreach ((string name, int first, double y) in new[] { ("JA", 0, 56.0), ("JB", 8, 112.0) })
         {
             Label(dc, name, left - 20, y + 11, text, 10);
@@ -97,6 +98,14 @@ public sealed class BoardView : FrameworkElement
                     }
 
                     int channel = first + row * 4 + (5 - col);
+                    if (taken[channel] is { } owner)
+                    {
+                        // the analog machine's converter drives or reads it (as the shield's taken pins)
+                        dc.DrawRectangle(pcb, outline, rect);
+                        Label(dc, owner, rect.X + 9, rect.Y + 4, text, 7, align: TextAlignment.Center);
+                        continue;
+                    }
+
                     bool enabled = pg is not null && (pg.Enabled & (1 << channel)) != 0;
                     bool level = pg is not null && (pg.Levels & (1 << channel)) != 0;
                     dc.DrawRectangle(!enabled ? off : level ? driven : drivenLow, outline, rect);

@@ -48,11 +48,11 @@ module patgen (
     input  wire [47:0] trig_pins,    // shield pins as at the pads (asynchronous)
     input  wire [3:0]  trig_btn,     // buttons, raw
     inout  wire [15:0] pins,
-    // FANAHCOM: Pmod JA (pins 7..0) for another block while ext_sel is 1 (in the generator's
-    // clock domain), through the same I/O registers: levels ext_o, ext_t = 1 not driven
-    input  wire        ext_sel,
-    input  wire [7:0]  ext_o,
-    input  wire [7:0]  ext_t
+    // FANAHCOM: the channels whose ext_sel bit is 1 for another block (in the generator's clock
+    // domain), through the same I/O registers: levels ext_o, ext_t = 1 not driven
+    input  wire [15:0] ext_sel,
+    input  wire [15:0] ext_o,
+    input  wire [15:0] ext_t
 );
 
     localparam integer AW = 12;              // 4096 steps
@@ -467,12 +467,8 @@ module patgen (
     reg run_q = 1'b0;                        // for the testbench: pin_q shows a step
 
     always @(posedge pg_clk) begin
-        pin_q <= st == S_RUN || st == S_ENDED ? out_reg : idle;
-        pin_t <= ~enable;
-        if (ext_sel) begin
-            pin_q[7:0] <= ext_o;
-            pin_t[7:0] <= ext_t;
-        end
+        pin_q <= ((st == S_RUN || st == S_ENDED ? out_reg : idle) & ~ext_sel) | (ext_o & ext_sel);
+        pin_t <= (~enable & ~ext_sel) | (ext_t & ext_sel);
         run_q <= st == S_RUN || st == S_ENDED;
     end
 

@@ -139,7 +139,7 @@ public sealed class ScriptService(IScriptHost host)
         double v = e.Kind switch
         {
             ElementKind.Potentiometer => Math.Clamp(value, Parameter.LowestSetting(e), 1),
-            ElementKind.Digital or ElementKind.Input or ElementKind.LineIn => Math.Clamp(value, -1, 1),
+            ElementKind.Digital or ElementKind.Input or ElementKind.LineIn or ElementKind.PmodIn => Math.Clamp(value, -1, 1),
             ElementKind.Switch => value > 0 ? 1 : 0,
             _ => throw new ScriptException($"{name} is a {e.Kind.ToString().ToLowerInvariant()}: it has no setting a script can change"),
         };

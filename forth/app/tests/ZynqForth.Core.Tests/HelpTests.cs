@@ -80,9 +80,10 @@ public class HelpTests
     {
         Assert.Equal(WordHelp.AllAreas, Help.Value.Areas[0]);
         Assert.True(Help.Value.Areas.ToList().IndexOf("Data stack") < Help.Value.Areas.ToList().IndexOf("Serial interfaces"));
-        Assert.Equal("Line in and line out (Pmod I2S2)", Help.Value.Areas[^1]);   // FANAHCOM: its sections 5.26, 5.27 are the last
-        Assert.Equal("The analog machine (FANAHCOM)", Help.Value.Areas[^2]);
-        Assert.Equal("Two cores", Help.Value.Areas[^3]);
+        Assert.Equal("A/D and D/A (PmodAD1, PmodDA2)", Help.Value.Areas[^1]);   // FANAHCOM: its sections 5.26 … 5.28 are the last
+        Assert.Equal("Line in and line out (Pmod I2S2)", Help.Value.Areas[^2]);
+        Assert.Equal("The analog machine (FANAHCOM)", Help.Value.Areas[^3]);
+        Assert.Equal("Two cores", Help.Value.Areas[^4]);
         IReadOnlyList<HelpEntry> hits = Help.Value.Search("", "Serial interfaces");
         Assert.All(hits, h => Assert.Equal("Serial interfaces", h.Area));
         Assert.Contains(hits, h => h.Name == "i2c-scan");

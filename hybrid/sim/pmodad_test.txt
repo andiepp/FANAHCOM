@@ -1,0 +1,11 @@
+.ad
+1234 0 da! 3000 1 da! 10 ms
+0 ad@ . 1 ad@ .
+0.5e 0 fda! -0.5e 1 fda! 10 ms
+0 ad@ . 1 ad@ .
+0 fad@ f. 1 ad-volts f.
+10 ad-open ad-pair@ swap . . ad-close
+ad-count 0> . ad-errors . .
+ja-pg .ad
+ja-ad1 jb-pg .ad
+jb-da2 .ad

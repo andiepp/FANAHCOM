@@ -34,6 +34,9 @@ public sealed record RackModuleType(string Id, string Title, string Plate, Eleme
         // FANAHCOM: the Pmod I2S2 (design/pmod-i2s2.md)
         new("linein", "Line in L, R", "LINE IN", ElementKind.LineIn, 2, 2),
         new("lineout", "Line out L, R", "LINE OUT", ElementKind.LineOut, 2, 2),
+        // FANAHCOM: the PmodAD1 and the PmodDA2 (design/pmod-ad1-da2.md)
+        new("pmodad", "A/D inputs AD0, AD1", "PMOD AD1", ElementKind.PmodIn, 2, 2),
+        new("pmodda", "D/A outputs DA0, DA1", "PMOD DA2", ElementKind.PmodOut, 2, 2),
     ];
 
     public static RackModuleType Get(string id) =>
@@ -100,7 +103,7 @@ public static class RackPlan
     [
         ElementKind.Integrator, ElementKind.Multiplier, ElementKind.Function, ElementKind.Summer,
         ElementKind.Comparator, ElementKind.Reference, ElementKind.Generator, ElementKind.Potentiometer,
-        ElementKind.Digital, ElementKind.LineIn, ElementKind.LineOut,
+        ElementKind.Digital, ElementKind.LineIn, ElementKind.LineOut, ElementKind.PmodIn, ElementKind.PmodOut,
     ];
 
     /// <summary>The lowest names of a kind that are on no module and not on the patch either.</summary>

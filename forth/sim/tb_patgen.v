@@ -26,7 +26,7 @@ module tb_patgen;
         .clk(clk), .rst(rst), .we(we), .reg_sel(reg_sel), .wdata(wdata), .rdata(rdata),
         .arm_status(arm_status), .arm_out(arm_out),
         .pg_clk(pg_clk), .trig_pins(trig_pins), .trig_btn(trig_btn), .pins(pins),
-        .ext_sel(1'b0), .ext_o(8'd0), .ext_t(8'd0)
+        .ext_sel(16'd0), .ext_o(16'd0), .ext_t(16'd0)
     );
 
     localparam [3:0] OP_STEP = 0, OP_LOOP = 1, OP_JUMP = 2, OP_WAIT = 3, OP_END = 4;

@@ -6,7 +6,7 @@ namespace AnalogComputer.Engine;
 /// nothing but a slot for each of their sources, so the engine itself never sees them. Led is the Arty's
 /// RGB LED (three colours), Lamp a one-colour LED (the MAX1000's LED0 … LED7).
 /// </summary>
-public enum ElementKind { Integrator, Summer, Potentiometer, Multiplier, Function, Comparator, Reference, Input, Generator, Switch, Button, Led, Lamp, Digital, LineIn, LineOut, Accel }
+public enum ElementKind { Integrator, Summer, Potentiometer, Multiplier, Function, Comparator, Reference, Input, Generator, Switch, Button, Led, Lamp, Digital, LineIn, LineOut, Accel, PmodIn, PmodOut }
 
 /// <summary>The waveforms of the signal generator.</summary>
 public enum Waveform { Sine, Ramp, Square }
@@ -93,7 +93,9 @@ public sealed record Capacity(
     int Digitals = 8,   // FANAHCOM: digital inputs D0..D7, written by the Forth cores (design 3.6)
     int LineIns = 2,    // FANAHCOM: the Pmod I2S2's line in L, R (LI0, LI1) and line out (LO0, LO1)
     int LineOuts = 2,
-    int Accels = 0)     // the MAX1000's accelerometer AX, AY, AZ
+    int Accels = 0,     // the MAX1000's accelerometer AX, AY, AZ
+    int PmodIns = 2,    // FANAHCOM: the PmodAD1's inputs (AD0, AD1) and the PmodDA2's outputs (DA0, DA1)
+    int PmodOuts = 2)
 {
     public static Capacity Default { get; } = new();
 }

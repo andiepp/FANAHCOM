@@ -625,9 +625,10 @@ static void request_board(void)
         n += snprintf((char *)reply + n, sizeof reply - n, " %04lX",
                       (unsigned long)(Xil_In32(FORTH_BASE + REG_XADC) & 0xFFFF));
     }
-    n += snprintf((char *)reply + n, sizeof reply - n, "\npg %08lX %08lX",
+    n += snprintf((char *)reply + n, sizeof reply - n, "\npg %08lX %08lX %04lX",
                   (unsigned long)Xil_In32(FORTH_BASE + REG_PG_STATUS),
-                  (unsigned long)Xil_In32(FORTH_BASE + REG_PG_OUT));
+                  (unsigned long)Xil_In32(FORTH_BASE + REG_PG_OUT),
+                  (unsigned long)analog_owner());     /* 2.3: who has JA and JB (the Pmod converters) */
     n += snprintf((char *)reply + n, sizeof reply - n, "\nfn");
     for (int f = 0; f < FUNC_COUNT; f++)
         n += snprintf((char *)reply + n, sizeof reply - n, " %04X", pin_function(f));

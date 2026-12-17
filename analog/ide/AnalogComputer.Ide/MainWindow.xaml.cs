@@ -502,6 +502,8 @@ public partial class MainWindow : Window
         Add(ElementType.Lamp, 0, "LED");
         Add(ElementType.LineIn, 0, "Line in (Pmod I2S2)");
         Add(ElementType.LineOut, 0, "Line out (Pmod I2S2)");
+        Add(ElementType.PmodIn, 0, "A/D input (PmodAD1)");
+        Add(ElementType.PmodOut, 0, "D/A output (PmodDA2)");
         Add(ElementType.Accel, 0, "Acceleration");
         // a new reference takes the sign of the palette button it came from
         Panel.Placed = e =>
@@ -1127,6 +1129,16 @@ public partial class MainWindow : Window
                 "in: −1 … +1 MU, the D/A's full scale (about 2 V peak)\n\nThe Pmod I2S2's line out on JA: LO0 is left, LO1 right. " +
                 "The codec plays the mean of the value at its input over each sample period (48.8 or 97.7 kHz). A line output " +
                 "without a cord is left to the Forth cores (line!, fline!). It has no output.",
+            ElementKind.PmodIn =>
+                (el.Unipolar ? "0 … +1 MU: 0 … 3.3 V at the input" : "−1 … +1 MU: 0 … 3.3 V at the input, 1.65 V = 0") +
+                "\n\nAn input of the PmodAD1 on JA7 … JA12 (J2: A0 is AD0, A1 is AD1), DC-coupled, 12 bits. It converts every " +
+                "microsecond (1 MS/s) and writes each sample into the element's value slot. Right click: range (bipolar or " +
+                "unipolar). In SIM, and on a board without the module, its value is set with the mouse wheel or a double click.",
+            ElementKind.PmodOut =>
+                (el.Unipolar ? "in: 0 … +1 MU for 0 … 3.3 V" : "in: −1 … +1 MU for 0 … 3.3 V, 0 MU = 1.65 V") +
+                "\n\nAn output of the PmodDA2 on JB7 … JB12 (DA0 is channel A, DA1 channel B), DC-coupled, 12 bits, updated every " +
+                "microsecond; it settles in about 8 µs. A D/A output without a cord is left to the Forth cores (da!, fda!). " +
+                "Right click: range. It has no output.",
             _ => el.Type.Title,
         };
         MessageBox.Show(this, text, $"{el.Name}  {el.Type.Title}", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -1602,6 +1614,21 @@ public partial class MainWindow : Window
         Check(sim.Error is null && sim.Latest is { } ls && ls.Has("S1") && Math.Abs(ls.Value("S1") + 0.5) < 1e-3, $"SIM: LI0 0.5 through S1 to LO0: {sim.Error}");
         Check(Rack.Layout.Slot("LI0") is not null && Rack.Layout.Input("LO0", "in") is not null, "the rack's line in and line out modules");
         Check(Equations.Text(doc).Contains("LO0", StringComparison.Ordinal), "the equations list LO0");
+        // FANAHCOM: the PmodAD1 and PmodDA2 (design/pmod-ad1-da2.md): AD0 through a summer to DA0 in SIM
+        Load(new PanelDocument(), null, start: false);
+        Panel.PlaceAt(ElementType.PmodIn, new Point(100, 100));
+        Panel.PlaceAt(ElementType.Summer, new Point(250, 100));
+        Panel.PlaceAt(ElementType.PmodOut, new Point(400, 100));
+        Check(doc.Find("AD0") is { Kind: ElementKind.PmodIn } && doc.Find("DA0") is { Kind: ElementKind.PmodOut }, "A/D input and D/A output placed as AD0, DA0");
+        doc.Connect("AD0", "S1", "in1");
+        doc.Connect("S1", "DA0", "in");
+        doc["AD0"].Setting = 0.25;
+        OnChanged();
+        sim.RunFor(0.01);
+        Refresh();
+        Check(sim.Error is null && sim.Latest is { } ps && ps.Has("S1") && Math.Abs(ps.Value("S1") + 0.25) < 1e-3, $"SIM: AD0 0.25 through S1 to DA0: {sim.Error}");
+        Check(Rack.Layout.Slot("AD0") is not null && Rack.Layout.Input("DA0", "in") is not null, "the rack's A/D and D/A modules");
+        Check(Equations.Text(doc).Contains("DA0", StringComparison.Ordinal), "the equations list DA0");
         // the machine is finite: the 17th integrator is refused
         Load(new PanelDocument(), null, start: false);
         for (int i = 0; i < 17; i++)

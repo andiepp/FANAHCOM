@@ -134,7 +134,7 @@ board 00120115                LEDs, RGB LEDs, buttons, switches
 ports 2000FFFB 08000000 00000000
 pwm 00002C02
 xadc A11D 56ED 998F 0000 …    32 XADC status registers
-pg 00030001 FFFF0001          pattern generator (firmware 2.2 and later)
+pg 00030001 FFFF0001 0000     pattern generator (firmware 2.2 and later; owner from 2.3)
 fn 801A 801B 0000 …           14 pin functions (firmware 3.1 and later)
 ```
 
@@ -153,8 +153,11 @@ fn 801A 801B 0000 …           14 pin functions (firmware 3.1 and later)
   27..16 = the current step, bits 6..0 = status (0 running, 1 waiting for the trigger, 2 ended,
   3 a pattern write was ignored, 4 a step ran late, 5 loops nested too deep, 6 busy). Second
   word: bits 31..16 = channel enable mask, bits 15..0 = current output levels (channel n = bit
-  n; 0–7 on Pmod JA, 8–15 on JB). Older firmware sends no `pg` line; clients ignore lines they
-  do not know.
+  n; 0–7 on Pmod JA, 8–15 on JB). FANAHCOM's firmware 2.3 adds a third word, the analog
+  machine's owner register (engine address 0xF060): bits 14..13 = 00 the PmodAD1 has channels
+  4–7, 10 the Pmod I2S2 has 0–7, 01 or 11 the generator has all of JA; bit 15 = 0 the PmodDA2
+  has channels 12–15. Older firmware sends no `pg` line, or two words; clients ignore lines and
+  words they do not know.
 - `fn`: the pin functions of the serial interfaces, the DDS and the tone generator, in this
   order: UART0 TX, UART0 RX, UART1 TX, UART1 RX, SPI0 SCK, SPI0 MOSI, SPI0 MISO, SPI1 SCK,
   SPI1 MOSI, SPI1 MISO, I2C SCL, I2C SDA, DDS, tone. Bit 15 = on, bits 5..0 = the pin (pins

@@ -52,6 +52,7 @@ public static class PanelFile
         public double? Maximum { get; set; }
         public double? OffValue { get; set; }
         public bool? Digital { get; set; }
+        public bool? Unipolar { get; set; }
     }
 
     public static string Serialize(PanelDocument doc)
@@ -66,7 +67,7 @@ public static class PanelFile
                 Kind = e.Kind,
                 X = e.X,
                 Y = e.Y,
-                Setting = e.Kind is ElementKind.Potentiometer or ElementKind.Reference or ElementKind.Input or ElementKind.Generator or ElementKind.Switch or ElementKind.Digital or ElementKind.LineIn or ElementKind.Accel ? e.Setting : null,
+                Setting = e.Kind is ElementKind.Potentiometer or ElementKind.Reference or ElementKind.Input or ElementKind.Generator or ElementKind.Switch or ElementKind.Digital or ElementKind.LineIn or ElementKind.Accel or ElementKind.PmodIn ? e.Setting : null,
                 TimeScale = e.Kind == ElementKind.Integrator ? e.TimeScale : null,
                 Function = e.Function,
                 Waveform = e.Kind == ElementKind.Generator ? e.Waveform : null,
@@ -78,6 +79,7 @@ public static class PanelFile
                 Maximum = Parameter.HasRange(e) ? e.Maximum : null,
                 OffValue = BoardSupport.IsKey(e.Kind) && e.OffValue < 0 ? -1 : null,
                 Digital = e.Kind == ElementKind.Potentiometer && e.Digital ? true : null,
+                Unipolar = PanelElement.HasRange(e.Kind) && e.Unipolar ? true : null,
             })],
             Wires = doc.Wires,
             Scope = doc.Scope,
@@ -127,6 +129,7 @@ public static class PanelFile
                 Label = e.Label,
                 OffValue = BoardSupport.IsKey(e.Kind) && e.OffValue < 0 ? -1 : 0,
                 Digital = e.Kind == ElementKind.Potentiometer && e.Digital == true,
+                Unipolar = PanelElement.HasRange(e.Kind) && e.Unipolar == true,
             });
             if (e.Kind == ElementKind.Switch)
                 doc.Elements[^1].Setting = doc.Elements[^1].Setting > 0 ? 1 : 0;

@@ -8,10 +8,39 @@ public sealed record ShieldPin(int Number, string Label, bool Level, bool Driven
 
 /// <summary>
 /// The pattern generator in the <c>board</c> answer's <c>pg</c> line (firmware 2.2): its current
-/// step, status bits, channel enable mask and output levels (docs/Protocol.md).
+/// step, status bits, channel enable mask and output levels (docs/Protocol.md); from FANAHCOM's
+/// firmware 2.3 also the owner register 0xF060, which says which Pmod pins the analog machine's
+/// converters take (design/pmod-ad1-da2.md 4.1).
 /// </summary>
-public sealed record PatternStatus(int Step, int Flags, ushort Enabled, ushort Levels)
+public sealed record PatternStatus(int Step, int Flags, ushort Enabled, ushort Levels, ushort? Owner = null)
 {
+    /// <summary>The channels another block drives instead of the generator, each with that block's
+    /// name: JA 0..7 the Pmod I2S2, JA 4..7 the PmodAD1, JB 12..15 the PmodDA2.</summary>
+    public string?[] Taken
+    {
+        get
+        {
+            var taken = new string?[16];
+            if (Owner is not { } own)
+            {
+                return taken;
+            }
+
+            int ja = (own >> 13) & 3;
+            for (int c = 0; c < 8; c++)
+            {
+                taken[c] = ja == 2 ? "I2S2" : ja == 0 && c >= 4 ? "AD1" : null;
+            }
+
+            for (int c = 12; c < 16; c++)
+            {
+                taken[c] = (own & 0x8000) == 0 ? "DA2" : null;
+            }
+
+            return taken;
+        }
+    }
+
     public bool Running => (Flags & 0x01) != 0;
 
     public bool Waiting => (Flags & 0x02) != 0;
@@ -37,8 +66,8 @@ public sealed record PatternStatus(int Step, int Flags, ushort Enabled, ushort L
         }
     }
 
-    public static PatternStatus FromRegisters(uint status, uint output) =>
-        new((int)((status >> 16) & 0xFFF), (int)(status & 0x7F), (ushort)(output >> 16), (ushort)output);
+    public static PatternStatus FromRegisters(uint status, uint output, uint? owner = null) =>
+        new((int)((status >> 16) & 0xFFF), (int)(status & 0x7F), (ushort)(output >> 16), (ushort)output, (ushort?)owner);
 }
 
 /// <summary>
@@ -162,7 +191,7 @@ public sealed class BoardState
         }
 
         PatternStatus? pattern = lines.TryGetValue("pg", out string[]? pg) && pg.Length >= 2
-            ? PatternStatus.FromRegisters(Hex(pg[0]), Hex(pg[1]))
+            ? PatternStatus.FromRegisters(Hex(pg[0]), Hex(pg[1]), pg.Length >= 3 ? Hex(pg[2]) : null)
             : null;
         ushort[] functions = lines.TryGetValue("fn", out string[]? fn) ? [.. fn.Select(f => (ushort)Hex(f))] : [];
         return new BoardState(board, ports, pwm, xadc, pattern, functions);

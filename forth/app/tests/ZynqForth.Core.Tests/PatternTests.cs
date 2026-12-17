@@ -231,5 +231,22 @@ public class PatternTests
         Assert.Equal(0xFFFF, pg.Enabled);
         Assert.Equal(5, pg.Levels);
         Assert.Equal("waiting for the trigger · step 5 · late", pg.Summary);
+        Assert.Null(pg.Owner);
+        Assert.All(pg.Taken, Assert.Null);              // firmware before 2.3: nothing is taken
+
+        // FANAHCOM 2.3: the owner register after power-up (0): the AD1 on JA 4..7, the DA2 on JB 12..15
+        pg = BoardState.Parse(text + "pg 00000000 00000000 0000\n").Pattern!;
+        Assert.Equal("AD1", pg.Taken[4]);
+        Assert.Equal("AD1", pg.Taken[7]);
+        Assert.Null(pg.Taken[3]);
+        Assert.Equal("DA2", pg.Taken[12]);
+        Assert.Null(pg.Taken[11]);
+        // ja-line jb-pg: the I2S2 on all of JA, JB the generator's
+        pg = BoardState.Parse(text + "pg 00000000 00000000 C000\n").Pattern!;
+        Assert.All(pg.Taken[..8], t => Assert.Equal("I2S2", t));
+        Assert.All(pg.Taken[8..], Assert.Null);
+        // ja-pg: all of JA the generator's (bit 13)
+        pg = BoardState.Parse(text + "pg 00000000 00000000 2000\n").Pattern!;
+        Assert.All(pg.Taken[..8], Assert.Null);
     }
 }

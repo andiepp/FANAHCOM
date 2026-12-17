@@ -73,10 +73,12 @@ module forth_system #(
     // and the analog machine's XADC registers (rtl/xadc_rx.v)
     input  wire [7:0]  ana_own,    // 1: the analog machine drives this pin
     input  wire [7:0]  ana_out,    // its level
-    // FANAHCOM: the analog machine's Pmod I2S2 codec on JA (pg_clk's domain), unless ja_pg
-    input  wire        ja_pg,      // 1: JA belongs to the pattern generator
-    input  wire [6:0]  i2s_o,      // JA1..4, JA7..9
-    output wire        i2s_sdout,  // JA10
+    // FANAHCOM: the Pmod channels the analog machine's blocks drive (pg_clk's domain): the Pmod
+    // I2S2 on JA, the PmodAD1 on JA7..10, the PmodDA2 on JB7..10 (pm_t = 1: an input); pm_i the pins
+    input  wire [15:0] pm_sel,
+    input  wire [15:0] pm_o,
+    input  wire [15:0] pm_t,
+    output wire [15:0] pm_i,
     input  wire        xb_req,
     input  wire [4:0]  xb_a,
     input  wire [15:0] xb_d,
@@ -638,9 +640,9 @@ module forth_system #(
         .wdata(mem_wdata[15:0]), .rdata(pg_rdata), .arm_status(pg_status), .arm_out(pg_out),
         .pg_clk(pg_clk), .trig_pins({ck_x, ck_ioh, 6'd0, ck_a, ck_io}), .trig_btn(btn),
         .pins(pmod),
-        .ext_sel(HYBRID != 0 && !ja_pg), .ext_o({1'b0, i2s_o}), .ext_t(8'h80)
+        .ext_sel(HYBRID != 0 ? pm_sel : 16'd0), .ext_o(pm_o), .ext_t(pm_t)
     );
-    assign i2s_sdout = pmod[7];
+    assign pm_i = pmod;
 
     // ------------------------------------------------------------------
     // I/O registers (CPU side), register k at $100000 + 4k. Reads are registered like

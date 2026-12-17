@@ -46,6 +46,7 @@ create_project fanahcom [file join $out_dir proj] -part $part -force
 set_property board_part $board_part [current_project]
 add_files -norecurse [list [file join $ana_rtl fanacom_top.v] [file join $ana_rtl fanacom_xadc.v] \
     [file join $ana_rtl fanahcom_i2s2.v] \
+    [file join $ana_rtl fanahcom_pmodad.v] \
     [file join $ana_rtl ac_engine.sv] [file join $ana_rtl ac_sine_table.svh]]
 set_property file_type {Verilog Header} [get_files ac_sine_table.svh]
 add_files -norecurse [glob [file join $forth_rtl *.v]]
@@ -129,7 +130,7 @@ foreach {from to} {fanacom/owners glue/owners  fanacom/led glue/ana_led  fanacom
                    glue/ana_own forth/ana_own  glue/ana_out forth/ana_out
                    fanacom/xb_req forth/xb_req  fanacom/xb_a forth/xb_a  fanacom/xb_d forth/xb_d
                    forth/xb_ack fanacom/xb_ack
-                   fanacom/ja_pg forth/ja_pg  fanacom/i2s_o forth/i2s_o  forth/i2s_sdout fanacom/i2s_sdout
+                   fanacom/pm_sel forth/pm_sel  fanacom/pm_o forth/pm_o  fanacom/pm_t forth/pm_t  forth/pm_i fanacom/pm_i
                    forth/lk_req fanacom/lk_req  forth/lk_addr fanacom/lk_addr  forth/lk_wdata fanacom/lk_wdata
                    forth/lk_we fanacom/lk_we  fanacom/lk_ack forth/lk_ack  fanacom/lk_rdata forth/lk_rdata} {
     connect_bd_net [get_bd_pins $from] [get_bd_pins $to]

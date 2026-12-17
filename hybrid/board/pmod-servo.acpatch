@@ -1,0 +1,21 @@
+{
+  "format": "fpga-analog-computer-patch",
+  "version": 1,
+  "title": "FANAHCOM board test: a loop through the PmodDA2 and the PmodAD1",
+  "description": "T8 (design/pmod-ad1-da2.md): I1 drives DA0 until AD0 (the DA2's output A, wired to the AD1's input A0) equals P1 = 0.5: dI1/dt = 100 (0.5 - AD0), through the real converters. AD0 settles at 0.5 MU = 2.475 V.",
+  "elements": [
+    { "name": "R1", "kind": "Reference", "x": 40, "y": 130, "setting": -1 },
+    { "name": "P1", "kind": "Potentiometer", "x": 140, "y": 130, "setting": 0.5 },
+    { "name": "I1", "kind": "Integrator", "x": 280, "y": 130, "timeScale": 100 },
+    { "name": "DA0", "kind": "PmodOut", "x": 420, "y": 145 },
+    { "name": "AD0", "kind": "PmodIn", "x": 140, "y": 260, "setting": 0 }
+  ],
+  "wires": [
+    { "from": "R1", "to": "P1", "port": "in", "weight": 1 },
+    { "from": "P1", "to": "I1", "port": "in1", "weight": 1 },
+    { "from": "AD0", "to": "I1", "port": "in2", "weight": 1 },
+    { "from": "I1", "to": "DA0", "port": "in", "weight": 1 }
+  ],
+  "scope": { "channels": ["AD0", "I1", null, null], "display": "Time", "xChannel": 0, "yChannel": 1, "window": 0 },
+  "run": { "icSeconds": 0.01, "opSeconds": 10, "mode": "Manual", "haltOnOverload": false, "timeScale": 1 }
+}

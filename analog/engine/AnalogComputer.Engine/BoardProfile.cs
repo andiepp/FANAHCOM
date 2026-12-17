@@ -33,14 +33,14 @@ public sealed record BoardProfile(
     /// <summary>The Trenz Electronic MAX1000 (MAX 10 10M08): the small machine on the serial engine, 2, 5 or 10 µs at 100 MHz.</summary>
     public static BoardProfile Max1000 { get; } = new("MAX1000", EngineKind.Serial,
         new Capacity(Integrators: 8, Summers: 16, Potentiometers: 32, Multipliers: 2, Functions: 2, Comparators: 2,
-                     Inputs: 8, Generators: 2, Switches: 0, Buttons: 1, Leds: 0, Lamps: 8, Digitals: 0, LineIns: 0, LineOuts: 0, Accels: 3),
+                     Inputs: 8, Generators: 2, Switches: 0, Buttons: 1, Leds: 0, Lamps: 8, Digitals: 0, LineIns: 0, LineOuts: 0, Accels: 3, PmodIns: 0, PmodOuts: 0),
         [2e-6, 5e-6, 10e-6], 100e6, SerialImage.CaptureSamples, SerialImage.MaxSlots);
 
     /// <summary>The PJRC Teensy 4.1 (i.MX RT1062, 600 MHz): the full machine on the software engine, 2, 5, 10 or
     /// 20 µs, the clocks counted in the processor's (design/mcu-port.md 4.4). The bare board: its own LED is the
-    /// lamp LED0; no switches, buttons, RGB LEDs or line in/out (design/mcu-port.md 7).</summary>
+    /// lamp LED0; no switches, buttons, RGB LEDs, line in/out or Pmod converters (design/mcu-port.md 7).</summary>
     public static BoardProfile Teensy41 { get; } = new("Teensy 4.1", EngineKind.Software,
-        Capacity.Default with { Switches = 0, Buttons = 0, Leds = 0, Lamps = 1, LineIns = 0, LineOuts = 0 },
+        Capacity.Default with { Switches = 0, Buttons = 0, Leds = 0, Lamps = 1, LineIns = 0, LineOuts = 0, PmodIns = 0, PmodOuts = 0 },
         [2e-6, 5e-6, 10e-6, 20e-6], SoftwareImage.ClockHz, HardwareImage.CaptureSamples, HardwareImage.MaxSlots);
 
     /// <summary>The boards FANACOM knows.</summary>

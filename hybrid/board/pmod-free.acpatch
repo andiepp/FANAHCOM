@@ -1,0 +1,12 @@
+{
+  "format": "fpga-analog-computer-patch",
+  "version": 1,
+  "title": "FANAHCOM board test: the Pmods left to Forth",
+  "description": "T4 … T7 (design/pmod-ad1-da2.md): a patch without A/D or D/A elements, so Forth has both converters (pmod-t4t7.fs).",
+  "elements": [
+    { "name": "G1", "kind": "Generator", "x": 40, "y": 130, "setting": 0.5, "waveform": "Sine", "frequency": 100 }
+  ],
+  "wires": [],
+  "scope": { "channels": ["G1", null, null, null], "display": "Time", "xChannel": 0, "yChannel": 1, "window": 0 },
+  "run": { "icSeconds": 0.01, "opSeconds": 10, "mode": "Manual", "haltOnOverload": false, "timeScale": 1 }
+}

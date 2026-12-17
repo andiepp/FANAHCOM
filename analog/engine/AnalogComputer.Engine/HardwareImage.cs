@@ -117,7 +117,18 @@ public static class HardwareImage
     public const int LineInMap = 0xF069;      // + c (L, R): [7:0] slot, [8] on; read: [31:16] the latest sample
     public const int LineOutMap = 0xF06B;     // + c (L, R): [7:0] the slot it plays, [8] on; read: [31:16] its code
     public const int LineChannels = 2;
-    public static ulong LineWord(int slot, bool on) => (ulong)(uint)(slot & 0xFF) | (on ? 1UL << 8 : 0UL);   // read: the oldest sample, A [15:0], B [31:16], high word C, D
+    public static ulong LineWord(int slot, bool on) => (ulong)(uint)(slot & 0xFF) | (on ? 1UL << 8 : 0UL);
+
+    // FANAHCOM: the PmodAD1 on JA7..10 and the PmodDA2 on JB7..10 (design/pmod-ad1-da2.md), wrapper 3.5
+    public const uint PmodVersion = 0x00030005;
+    public const int PmodAdControl = 0xF070;  // write: [0] rate, [8:4] sampling point, [12] empty the FIFO, [31:16] decimation
+    public const int PmodAdMap = 0xF071;      // + c (AD0, AD1): [7:0] slot, [8] on, [9] unipolar; read: [27:16] the latest code
+    public const int PmodDaControl = 0xF078;  // write: [0] power down; read: [9] running
+    public const int PmodDaMap = 0xF079;      // + c (DA0, DA1): [7:0] the slot it plays, [8] on, [9] unipolar; read: [27:16] its code
+    public const int PmodDaValue = 0xF07B;    // + c: the Forth side's code while the map is off
+    public const int PmodChannels = 2;
+    public static ulong PmodWord(int slot, bool on, bool unipolar) =>
+        (ulong)(uint)(slot & 0xFF) | (on ? 1UL << 8 : 0UL) | (unipolar ? 1UL << 9 : 0UL);   // read: the oldest sample, A [15:0], B [31:16], high word C, D
     public const int StreamFifo = 2048;
 
     /// <summary>Samples a second the IDE streams at most (four channels of 16 bits: 320 KB/s of the 400 KB/s at 4 Mbaud).</summary>

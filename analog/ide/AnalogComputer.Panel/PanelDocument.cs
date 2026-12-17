@@ -31,6 +31,10 @@ public sealed record ElementType(ElementKind Kind, string Prefix, string Title, 
     public static ElementType LineIn { get; } = new(ElementKind.LineIn, "LI", "Line in", 0, []);
     public static ElementType LineOut { get; } = new(ElementKind.LineOut, "LO", "Line out", 0, [new("in", false)]);
 
+    // FANAHCOM: the PmodAD1's inputs and the PmodDA2's outputs, DC-coupled (design/pmod-ad1-da2.md)
+    public static ElementType PmodIn { get; } = new(ElementKind.PmodIn, "AD", "A/D input", 0, []);
+    public static ElementType PmodOut { get; } = new(ElementKind.PmodOut, "DA", "D/A output", 0, [new("in", false)]);
+
     // the board support package (design 6.11), named as printed on the board
     public static ElementType Switch { get; } = new(ElementKind.Switch, "SW", "Switch", 0, []);
     public static ElementType Button { get; } = new(ElementKind.Button, "BTN", "Button", 0, []);
@@ -41,7 +45,7 @@ public sealed record ElementType(ElementKind Kind, string Prefix, string Title, 
     public static ElementType Accel { get; } = new(ElementKind.Accel, "A", "Acceleration", 0, [], ["AX", "AY", "AZ"]);
 
     public static IReadOnlyList<ElementType> All { get; } =
-        [Integrator, Summer, Potentiometer, Multiplier, Function, Comparator, Reference, Input, Generator, Switch, Button, Led, Lamp, Digital, LineIn, LineOut, Accel];
+        [Integrator, Summer, Potentiometer, Multiplier, Function, Comparator, Reference, Input, Generator, Switch, Button, Led, Lamp, Digital, LineIn, LineOut, Accel, PmodIn, PmodOut];
 
     /// <summary>The name of the kind's element i (from 0): its prefix and number, or its own name.</summary>
     public string NameOf(int i) => Names is { } n ? n[i] : Prefix + (FirstNumber + i);
@@ -64,8 +68,8 @@ public sealed record ElementType(ElementKind Kind, string Prefix, string Title, 
         return n >= first && (max == int.MaxValue || n < first + max);
     }
 
-    /// <summary>Every element has an output but the LEDs and the line outputs.</summary>
-    public bool HasOutput => Kind is not (ElementKind.Led or ElementKind.Lamp or ElementKind.LineOut);
+    /// <summary>Every element has an output but the LEDs, the line outputs and the D/A outputs.</summary>
+    public bool HasOutput => Kind is not (ElementKind.Led or ElementKind.Lamp or ElementKind.LineOut or ElementKind.PmodOut);
 
     public static ElementType Of(ElementKind kind) => All.First(t => t.Kind == kind);
 
@@ -88,6 +92,8 @@ public sealed record ElementType(ElementKind Kind, string Prefix, string Title, 
         ElementKind.LineIn => c.LineIns,
         ElementKind.LineOut => c.LineOuts,
         ElementKind.Accel => c.Accels,
+        ElementKind.PmodIn => c.PmodIns,
+        ElementKind.PmodOut => c.PmodOuts,
         _ => int.MaxValue,
     };
 
@@ -137,6 +143,13 @@ public sealed class PanelElement
 
     /// <summary>FANAHCOM (design 3.6): a potentiometer the Forth cores set (pot!); the IDE leaves it alone on the board.</summary>
     public bool Digital { get; set; }
+
+    /// <summary>FANAHCOM (design/pmod-ad1-da2.md): an A/D input or D/A output whose 0 … 3.3 V are 0 … +1 MU
+    /// (unipolar) instead of −1 … +1 MU with 1.65 V = 0 (bipolar, the default).</summary>
+    public bool Unipolar { get; set; }
+
+    /// <summary>The A/D inputs and the D/A outputs can be unipolar.</summary>
+    public static bool HasRange(ElementKind kind) => kind is ElementKind.PmodIn or ElementKind.PmodOut;
 
     public ElementType Type => ElementType.Of(Kind);
 
@@ -327,7 +340,12 @@ public sealed class PanelDocument
     {
         var target = this[to];
         if (!this[from].Type.HasOutput)
-            throw new PatchException(this[from].Kind == ElementKind.LineOut ? $"{from} is a line output: it has no output" : $"{from} is an LED: it has no output");
+            throw new PatchException(this[from].Kind switch
+            {
+                ElementKind.LineOut => $"{from} is a line output: it has no output",
+                ElementKind.PmodOut => $"{from} is a D/A output: it has no output",
+                _ => $"{from} is an LED: it has no output",
+            });
         var p = target.Type.Ports[target.Type.PortIndex(port)];
         if (!p.Weighted)
             weight = 1;

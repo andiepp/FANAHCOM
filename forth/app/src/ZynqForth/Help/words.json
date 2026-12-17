@@ -1563,8 +1563,8 @@
 ],
 "examples": [
 ": echo  line-open  begin line@ swap 2/ swap line! key? until  line-close ;",
-": mirror begin btn@ led! key? until key drop 0 led! ;",
-"begin 0 led-toggle 1 led-toggle 300 ms key? until key drop 0 led! ;"
+": saw  begin  4096 0 do  i 0 da!  64 +loop  key? until ;",
+": follow  begin  0 ad@ 1 da!  key? until ;"
 ]
 },
 {
@@ -5738,7 +5738,7 @@
 "examples": [
 ": run-time ( -- ms ) ms@ pg-start begin pg-status 4 and until ms@ swap - ;",
 ": echo  line-open  begin line@ swap 2/ swap line! key? until  line-close ;",
-": mirror begin btn@ led! key? until key drop 0 led! ;"
+": saw  begin  4096 0 do  i 0 da!  64 +loop  key? until ;"
 ]
 },
 {
@@ -5764,7 +5764,7 @@
 "examples": [
 ": run-time ( -- ms ) ms@ pg-start begin pg-status 4 and until ms@ swap - ;",
 ": echo  line-open  begin line@ swap 2/ swap line! key? until  line-close ;",
-": mirror begin btn@ led! key? until key drop 0 led! ;"
+": saw  begin  4096 0 do  i 0 da!  64 +loop  key? until ;"
 ]
 },
 {
@@ -5912,7 +5912,8 @@
 "recurse"
 ],
 "examples": [
-": evens 10 0 do i . 2 +loop ;"
+": evens 10 0 do i . 2 +loop ;",
+": saw  begin  4096 0 do  i 0 da!  64 +loop  key? until ;"
 ]
 },
 {
@@ -9831,7 +9832,7 @@
 {
 "name": "ja-pg",
 "stack": "( -- )",
-"text": "Header JA to the pattern generator; the codec stops.",
+"text": "Header JA to the pattern generator; the codec and the A/D stop.",
 "section": "5.27 Line in and line out (Pmod I2S2)",
 "area": "Line in and line out (Pmod I2S2)",
 "related": [
@@ -9852,7 +9853,7 @@
 {
 "name": "ja-line",
 "stack": "( -- )",
-"text": "Header JA back to the codec.",
+"text": "Header JA to the codec (all eight pins): only with an I2S2 plugged in, never with the AD1.",
 "section": "5.27 Line in and line out (Pmod I2S2)",
 "area": "Line in and line out (Pmod I2S2)",
 "related": [
@@ -9903,6 +9904,443 @@
 "related": [
 "line-ctl",
 "line-status"
+],
+"examples": []
+},
+{
+"name": "ad@",
+"stack": "( ch -- u )",
+"text": "The latest code of A/D input ch (0 or 1), 0 … 4095.",
+"section": "5.28 A/D and D/A (PmodAD1, PmodDA2)",
+"area": "A/D and D/A (PmodAD1, PmodDA2)",
+"related": [
+"fad@",
+"ad-volts",
+"da!",
+"fda!",
+"da-volts!",
+"ad-open",
+"ad-close",
+"ad?",
+"ad-pair@",
+"ad-rate!",
+"ad-point!",
+"ad-count"
+],
+"examples": [
+": follow  begin  0 ad@ 1 da!  key? until ;"
+]
+},
+{
+"name": "fad@",
+"stack": "( ch -- ) ( F: -- r )",
+"text": "The latest sample of input ch as a float, −1 … +1 (1.65 V = 0).",
+"section": "5.28 A/D and D/A (PmodAD1, PmodDA2)",
+"area": "A/D and D/A (PmodAD1, PmodDA2)",
+"related": [
+"ad@",
+"ad-volts",
+"da!",
+"fda!",
+"da-volts!",
+"ad-open",
+"ad-close",
+"ad?",
+"ad-pair@",
+"ad-rate!",
+"ad-point!",
+"ad-count"
+],
+"examples": []
+},
+{
+"name": "ad-volts",
+"stack": "( ch -- ) ( F: -- r )",
+"text": "The latest sample of input ch in volts, 0 … 3.3.",
+"section": "5.28 A/D and D/A (PmodAD1, PmodDA2)",
+"area": "A/D and D/A (PmodAD1, PmodDA2)",
+"related": [
+"ad@",
+"fad@",
+"da!",
+"fda!",
+"da-volts!",
+"ad-open",
+"ad-close",
+"ad?",
+"ad-pair@",
+"ad-rate!",
+"ad-point!",
+"ad-count"
+],
+"examples": []
+},
+{
+"name": "da!",
+"stack": "( u ch -- )",
+"text": "Code u (clamped to 0 … 4095) to D/A channel ch (0 or 1), unless the patch plays it.",
+"section": "5.28 A/D and D/A (PmodAD1, PmodDA2)",
+"area": "A/D and D/A (PmodAD1, PmodDA2)",
+"related": [
+"ad@",
+"fad@",
+"ad-volts",
+"fda!",
+"da-volts!",
+"ad-open",
+"ad-close",
+"ad?",
+"ad-pair@",
+"ad-rate!",
+"ad-point!",
+"ad-count"
+],
+"examples": [
+": saw  begin  4096 0 do  i 0 da!  64 +loop  key? until ;",
+": follow  begin  0 ad@ 1 da!  key? until ;"
+]
+},
+{
+"name": "fda!",
+"stack": "( ch -- ) ( F: r -- )",
+"text": "A float, −1 … +1, to D/A channel ch (0 = 1.65 V).",
+"section": "5.28 A/D and D/A (PmodAD1, PmodDA2)",
+"area": "A/D and D/A (PmodAD1, PmodDA2)",
+"related": [
+"ad@",
+"fad@",
+"ad-volts",
+"da!",
+"da-volts!",
+"ad-open",
+"ad-close",
+"ad?",
+"ad-pair@",
+"ad-rate!",
+"ad-point!",
+"ad-count"
+],
+"examples": []
+},
+{
+"name": "da-volts!",
+"stack": "( ch -- ) ( F: r -- )",
+"text": "A voltage, 0 … 3.3, to D/A channel ch.",
+"section": "5.28 A/D and D/A (PmodAD1, PmodDA2)",
+"area": "A/D and D/A (PmodAD1, PmodDA2)",
+"related": [
+"ad@",
+"fad@",
+"ad-volts",
+"da!",
+"fda!",
+"ad-open",
+"ad-close",
+"ad?",
+"ad-pair@",
+"ad-rate!",
+"ad-point!",
+"ad-count"
+],
+"examples": []
+},
+{
+"name": "ad-open",
+"stack": "( n -- )",
+"text": "Take the A/D FIFO (unit 14), empty it and keep every n-th pair (1 … 65535).",
+"section": "5.28 A/D and D/A (PmodAD1, PmodDA2)",
+"area": "A/D and D/A (PmodAD1, PmodDA2)",
+"related": [
+"ad@",
+"fad@",
+"ad-volts",
+"da!",
+"fda!",
+"da-volts!",
+"ad-close",
+"ad?",
+"ad-pair@",
+"ad-rate!",
+"ad-point!",
+"ad-count"
+],
+"examples": []
+},
+{
+"name": "ad-close",
+"stack": "( -- )",
+"text": "Stop and empty the FIFO and let it go.",
+"section": "5.28 A/D and D/A (PmodAD1, PmodDA2)",
+"area": "A/D and D/A (PmodAD1, PmodDA2)",
+"related": [
+"ad@",
+"fad@",
+"ad-volts",
+"da!",
+"fda!",
+"da-volts!",
+"ad-open",
+"ad?",
+"ad-pair@",
+"ad-rate!",
+"ad-point!",
+"ad-count"
+],
+"examples": []
+},
+{
+"name": "ad?",
+"stack": "( -- n )",
+"text": "The number of pairs in the FIFO (0 … 255).",
+"section": "5.28 A/D and D/A (PmodAD1, PmodDA2)",
+"area": "A/D and D/A (PmodAD1, PmodDA2)",
+"related": [
+"ad@",
+"fad@",
+"ad-volts",
+"da!",
+"fda!",
+"da-volts!",
+"ad-open",
+"ad-close",
+"ad-pair@",
+"ad-rate!",
+"ad-point!",
+"ad-count"
+],
+"examples": []
+},
+{
+"name": "ad-pair@",
+"stack": "( -- u0 u1 )",
+"text": "The oldest pair from the FIFO; waits for one.",
+"section": "5.28 A/D and D/A (PmodAD1, PmodDA2)",
+"area": "A/D and D/A (PmodAD1, PmodDA2)",
+"related": [
+"ad@",
+"fad@",
+"ad-volts",
+"da!",
+"fda!",
+"da-volts!",
+"ad-open",
+"ad-close",
+"ad?",
+"ad-rate!",
+"ad-point!",
+"ad-count"
+],
+"examples": []
+},
+{
+"name": "ad-rate!",
+"stack": "( n -- )",
+"text": "The rate: 0 for 1 MS/s, otherwise 500 kS/s. Takes effect after the current conversion; stops the FIFO, so call it before ad-open.",
+"section": "5.28 A/D and D/A (PmodAD1, PmodDA2)",
+"area": "A/D and D/A (PmodAD1, PmodDA2)",
+"related": [
+"ad@",
+"fad@",
+"ad-volts",
+"da!",
+"fda!",
+"da-volts!",
+"ad-open",
+"ad-close",
+"ad?",
+"ad-pair@",
+"ad-point!",
+"ad-count"
+],
+"examples": []
+},
+{
+"name": "ad-point!",
+"stack": "( n -- )",
+"text": "The sampling point of the data lines in 5 ns steps (0 … 31, 10 after power-up). Stops the FIFO.",
+"section": "5.28 A/D and D/A (PmodAD1, PmodDA2)",
+"area": "A/D and D/A (PmodAD1, PmodDA2)",
+"related": [
+"ad@",
+"fad@",
+"ad-volts",
+"da!",
+"fda!",
+"da-volts!",
+"ad-open",
+"ad-close",
+"ad?",
+"ad-pair@",
+"ad-rate!",
+"ad-count"
+],
+"examples": []
+},
+{
+"name": "ad-count",
+"stack": "( -- n )",
+"text": "The number of conversions since power-up (wraps around).",
+"section": "5.28 A/D and D/A (PmodAD1, PmodDA2)",
+"area": "A/D and D/A (PmodAD1, PmodDA2)",
+"related": [
+"ad@",
+"fad@",
+"ad-volts",
+"da!",
+"fda!",
+"da-volts!",
+"ad-open",
+"ad-close",
+"ad?",
+"ad-pair@",
+"ad-rate!",
+"ad-point!"
+],
+"examples": []
+},
+{
+"name": "ad-errors",
+"stack": "( -- e0 e1 )",
+"text": "Conversions whose leading zero bit read as 1, per input: a missing module or a bad sampling point.",
+"section": "5.28 A/D and D/A (PmodAD1, PmodDA2)",
+"area": "A/D and D/A (PmodAD1, PmodDA2)",
+"related": [
+"ad@",
+"fad@",
+"ad-volts",
+"da!",
+"fda!",
+"da-volts!",
+"ad-open",
+"ad-close",
+"ad?",
+"ad-pair@",
+"ad-rate!",
+"ad-point!"
+],
+"examples": []
+},
+{
+"name": ".ad",
+"stack": "( -- )",
+"text": "Show the rate, whether the A/D runs, the sampling point, the FIFO level and *lost*, both inputs' codes and volts, whether the D/A runs and both channels' codes.",
+"section": "5.28 A/D and D/A (PmodAD1, PmodDA2)",
+"area": "A/D and D/A (PmodAD1, PmodDA2)",
+"related": [
+"ad@",
+"fad@",
+"ad-volts",
+"da!",
+"fda!",
+"da-volts!",
+"ad-open",
+"ad-close",
+"ad?",
+"ad-pair@",
+"ad-rate!",
+"ad-point!"
+],
+"examples": []
+},
+{
+"name": "ja-ad1",
+"stack": "( -- )",
+"text": "Header JA's lower row to the AD1 (as after power-up); the upper row stays with the pattern generator.",
+"section": "5.28 A/D and D/A (PmodAD1, PmodDA2)",
+"area": "A/D and D/A (PmodAD1, PmodDA2)",
+"related": [
+"ad@",
+"fad@",
+"ad-volts",
+"da!",
+"fda!",
+"da-volts!",
+"ad-open",
+"ad-close",
+"ad?",
+"ad-pair@",
+"ad-rate!",
+"ad-point!"
+],
+"examples": []
+},
+{
+"name": "jb-da2",
+"stack": "( -- )",
+"text": "Header JB's lower row to the DA2 (as after power-up).",
+"section": "5.28 A/D and D/A (PmodAD1, PmodDA2)",
+"area": "A/D and D/A (PmodAD1, PmodDA2)",
+"related": [
+"ad@",
+"fad@",
+"ad-volts",
+"da!",
+"fda!",
+"da-volts!",
+"ad-open",
+"ad-close",
+"ad?",
+"ad-pair@",
+"ad-rate!",
+"ad-point!"
+],
+"examples": []
+},
+{
+"name": "jb-pg",
+"stack": "( -- )",
+"text": "Header JB to the pattern generator; the D/A stops (its outputs keep their last voltage).",
+"section": "5.28 A/D and D/A (PmodAD1, PmodDA2)",
+"area": "A/D and D/A (PmodAD1, PmodDA2)",
+"related": [
+"ad@",
+"fad@",
+"ad-volts",
+"da!",
+"fda!",
+"da-volts!",
+"ad-open",
+"ad-close",
+"ad?",
+"ad-pair@",
+"ad-rate!",
+"ad-point!"
+],
+"examples": []
+},
+{
+"name": "ad-status",
+"stack": "( -- x )",
+"text": "The A/D's status: bit 0 the rate, 8 … 4 the sampling point, 9 running, 18 … 10 FIFO level, 24 lost.",
+"section": "5.28 A/D and D/A (PmodAD1, PmodDA2)",
+"area": "A/D and D/A (PmodAD1, PmodDA2)",
+"related": [
+"ad-ctl",
+"(own!)"
+],
+"examples": []
+},
+{
+"name": "ad-ctl",
+"stack": "( n flag -- )",
+"text": "Write the A/D's control register: keep every n-th pair in the FIFO (0: none), flag true empties it and clears *lost*; the rate and the sampling point stay.",
+"section": "5.28 A/D and D/A (PmodAD1, PmodDA2)",
+"area": "A/D and D/A (PmodAD1, PmodDA2)",
+"related": [
+"ad-status",
+"(own!)"
+],
+"examples": []
+},
+{
+"name": "(own!)",
+"stack": "( clear set -- )",
+"text": "Change the owner register (engine address $F060): clear the bits of clear, then set those of set.",
+"section": "5.28 A/D and D/A (PmodAD1, PmodDA2)",
+"area": "A/D and D/A (PmodAD1, PmodDA2)",
+"related": [
+"ad-status",
+"ad-ctl"
 ],
 "examples": []
 },

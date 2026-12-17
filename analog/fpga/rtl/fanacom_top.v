@@ -28,9 +28,12 @@
 //               (LD4 r g b, LD5)    read:  [8:0] as written, [31:16] its code (0..65535 for 0..1 MU)
 //   0xF058      audio output        write: [7:0] the value slot it plays, [8] on (FANAHCOM design 3.4)
 //                                   read:  [8:0] as written, [31:16] its code (0..65535 for -1..+1 MU)
-//   0xF060      owners              write, read: [13:0] the parts the Forth cores drive (FANAHCOM design 4):
+//   0xF060      owners              write, read: [15:0] the parts the Forth cores drive (FANAHCOM design 4):
 //                                   [3:0] LD0..LD3, [7:4] IO0..IO3, [11:8] IO4..IO7, [12] LD4/LD5,
-//                                   [13] Pmod JA: the pattern generator (0: the Pmod I2S2 codec)
+//                                   [14:13] Pmod JA: 0 the PmodAD1 on JA7..10 (pattern channels 0..3 on
+//                                   JA1..4), 1 (or 3) all of JA the pattern generator's, 2 the Pmod I2S2;
+//                                   [15] Pmod JB: 0 the PmodDA2 on JB7..10 (channels 8..11 on JB1..4),
+//                                   1 all of JB the pattern generator's (FANAHCOM design/pmod-ad1-da2.md)
 //   0xF068      Pmod I2S2 codec     write: [0] rate (0: 48.828 kHz, 1: 97.656 kHz), [1] = 1 empty both FIFOs,
 //                                          clear the flags (FANAHCOM design/pmod-i2s2.md)
 //                                   read:  [0] rate, [8] running, [15:9] input pairs, [22:16] output pairs,
@@ -41,6 +44,10 @@
 //   0xF06D      input pair          read:  low word L, high word R, 24 bits in [31:8]; bit 0: a pair was there
 //                                          (takes it out of the FIFO)
 //   0xF06E      output pair         write: low word L, high word R, 24 bits in [31:8], into the FIFO
+//   0xF070..    PmodAD1, PmodDA2    see fanahcom_pmodad.v: 0xF070 A/D control, 0xF071 + c AD0/AD1 maps
+//     0xF07C                        ([7:0] slot, [8] on, [9] unipolar), 0xF073 the A/D FIFO's oldest pair,
+//                                   0xF074 samples, 0xF075 errors, 0xF078 D/A control, 0xF079 + c DA0/DA1
+//                                   maps, 0xF07B + c the Forth side's D/A codes
 //
 // An input that is on writes every result into its value slot through the engine's queue, so it lands
 // between two frames: Q2.30 = clamp(result - zero code, +-40960) << 15, that is +-1 MU for the whole
@@ -102,9 +109,12 @@ module fanacom_top #(
     // FANAHCOM: the audio jack, the owner register, the XADC's registers for the Forth side
     output reg  [1:0]  aud = 2'd0,       // {AUD_SD, AUD_PWM} while the audio output is on
     output wire [12:0] owners,           // 0xF060 [12:0]
-    output wire        ja_pg,            // 0xF060 [13]: JA to the Forth pattern generator
-    output wire [6:0]  i2s_o,            // the Pmod I2S2 on JA: JA1..4 (D/A), JA7..9 (A/D)
-    input  wire        i2s_sdout,        // JA10: the A/D's data
+    // the Pmod headers JA (channels 0..7) and JB (8..15): the pattern generator drives the channels whose
+    // pm_sel bit is set with pm_o (pm_t = 1: not driven, an input); pm_i are the pins
+    output wire [15:0] pm_sel,
+    output wire [15:0] pm_o,
+    output wire [15:0] pm_t,
+    input  wire [15:0] pm_i,
     output wire        xb_req,
     output wire [4:0]  xb_a,
     output wire [15:0] xb_d,
@@ -122,7 +132,7 @@ module fanacom_top #(
     output reg         lk_ack = 1'b0,
     output reg  [63:0] lk_rdata = 64'd0
 );
-    localparam [31:0] ID = 32'h46414E41, VERSION = 32'h00030004;   // 3.4: FANAHCOM (audio, owners, link, Pmod I2S2)
+    localparam [31:0] ID = 32'h46414E41, VERSION = 32'h00030005;   // 3.5: FANAHCOM (audio, owners, link, Pmod I2S2, PmodAD1/DA2)
 
     wire clk = s_axi_aclk;
     reg  soft_rst = 1'b0;
@@ -204,9 +214,11 @@ module fanacom_top #(
     reg  [7:0]  au_slot = 8'd0;           // the audio output (FANAHCOM)
     reg         au_on = 1'b0;
     reg  [15:0] au_code = 16'h8000;
-    reg  [13:0] own = 14'd0;              // 0xF060
+    reg  [15:0] own = 16'd0;              // 0xF060
     assign owners = own[12:0];
-    assign ja_pg  = own[13];
+    wire        i2s_run = own[14:13] == 2'b10;
+    wire        ad_run  = own[14:13] == 2'b00;
+    wire        da_run  = !own[15];
     reg  [7:0]  li_slot [0:1];            // line in L, R (FANAHCOM, Pmod I2S2)
     reg  [1:0]  li_on = 2'd0;
     reg  [7:0]  lo_slot [0:1];            // line out L, R
@@ -303,7 +315,7 @@ module fanacom_top #(
             au_on   <= io_d[8];
         end
         if (io_we && io_a == 8'h60)
-            own <= io_d[13:0];
+            own <= io_d[15:0];
         if (io_we && (io_a == 8'h69 || io_a == 8'h6A)) begin
             li_slot[io_a[1]] <= io_d[7:0];   // 0x69: L, 0x6A: R
             li_on[io_a[1]]   <= io_d[8];
@@ -315,7 +327,7 @@ module fanacom_top #(
         if (rst) begin
             au_slot <= 8'd0;
             au_on   <= 1'b0;
-            own     <= 14'd0;
+            own     <= 16'd0;
             li_on   <= 2'd0;  lo_on <= 2'd0;
             li_slot[0] <= 8'd0;  li_slot[1] <= 8'd0;  lo_slot[0] <= 8'd0;  lo_slot[1] <= 8'd0;
             in_on  <= 9'd0;
@@ -340,6 +352,8 @@ module fanacom_top #(
     reg         r_wait = 1'b0;           // an engine read is under way
     reg         st_pop = 1'b0;           // the stream's oldest sample was read
     reg         cx_pop = 1'b0;           // the codec's oldest input pair was read
+    reg         pm_pop = 1'b0;           // the A/D FIFO's oldest pair was read
+    wire [31:0] pm_rword, pm_pair;
     wire [63:0] cx_pair;
     wire [31:0] cx_status;
     wire [23:0] cx_in_l, cx_in_r;
@@ -353,7 +367,7 @@ module fanacom_top #(
     // and the register multiplexer are registered first (ar_go), then answered (200 MHz timing)
     reg         ar_go = 1'b0;
     reg  [31:0] io_rq = 32'd0;
-    reg         a_st = 1'b0, a_cx = 1'b0, a_io = 1'b0;
+    reg         a_st = 1'b0, a_cx = 1'b0, a_pm = 1'b0, a_io = 1'b0;
     wire [7:0]  ra = ar_q[10:3];
     always @(*) begin
         io_r = 32'd0;
@@ -372,7 +386,7 @@ module fanacom_top #(
         else if (ra == 8'h58)
             io_r = {au_code, 7'd0, au_on, au_slot};
         else if (ra == 8'h60)
-            io_r = {18'd0, own};
+            io_r = {16'd0, own};
         else if (ra == 8'h68)
             io_r = cx_status;
         else if (ra == 8'h69)
@@ -383,12 +397,15 @@ module fanacom_top #(
             io_r = {cx_play_l, 7'd0, lo_on[0], lo_slot[0]};
         else if (ra == 8'h6C)
             io_r = {cx_play_r, 7'd0, lo_on[1], lo_slot[1]};
+        else if (ra[7:4] == 4'h7)
+            io_r = pm_rword;
     end
     always @(posedge clk) begin
         s_axi_arready <= 1'b0;
         rd_en <= 1'b0;
         st_pop <= 1'b0;
         cx_pop <= 1'b0;
+        pm_pop <= 1'b0;
         lk_done_r <= 1'b0;
         ar_go <= 1'b0;
         if (ar_pend && !ar_go) begin
@@ -396,6 +413,7 @@ module fanacom_top #(
             io_rq <= io_r;
             a_st  <= ar_q[18:3] == 16'hF031;
             a_cx  <= ar_q[18:3] == 16'hF06D;
+            a_pm  <= ar_q[18:3] == 16'hF073;
             a_io  <= ar_q[18:11] == 8'hF0;
         end
         if (lk_new && !lk_w)
@@ -434,6 +452,10 @@ module fanacom_top #(
                 lk_rdata  <= cx_pair;        // the codec's oldest input pair, taken out
                 cx_pop    <= 1'b1;
                 lk_done_r <= 1'b1;
+            end else if (a_pm) begin
+                lk_rdata  <= {32'd0, pm_pair};   // the A/D FIFO's oldest pair, taken out
+                pm_pop    <= 1'b1;
+                lk_done_r <= 1'b1;
             end else if (a_io) begin
                 lk_rdata  <= {32'd0, io_rq};
                 lk_done_r <= 1'b1;
@@ -464,6 +486,11 @@ module fanacom_top #(
                 s_axi_rdata  <= cx_pair[31:0];   // the codec: L now, R at +4
                 hi           <= cx_pair[63:32];
                 cx_pop       <= 1'b1;
+                s_axi_rvalid <= 1'b1;
+            end else if (a_pm) begin
+                s_axi_rdata  <= pm_pair;
+                hi           <= 32'd0;
+                pm_pop       <= 1'b1;
                 s_axi_rvalid <= 1'b1;
             end else if (a_io) begin
                 s_axi_rdata  <= io_rq;
@@ -553,6 +580,15 @@ module fanacom_top #(
 
     integer j;
     reg  [1:0]         li_pend = 2'd0;        // line-in samples to write (L, R)
+    reg  [1:0]         ad_pend = 2'd0;        // PmodAD1 samples to write (AD0, AD1)
+    wire               pm_v;
+    wire [11:0]        pm_c0, pm_c1;
+    wire [1:0]         pm_on, pm_uni;
+    wire [7:0]         pm_s0, pm_s1;
+    // a 12-bit code as Q2.30: bipolar (code - 2048) / 2048 MU, unipolar code / 4096 MU
+    function [31:0] ad_q(input [11:0] code, input uni);
+        ad_q = uni ? {2'b00, code, 18'd0} : {~code[11], ~code[11], code[10:0], 19'd0};
+    endfunction
     wire               cx_in_v;
     reg                p1_v = 1'b0, p2_v = 1'b0;
     reg         [7:0]  p1_slot, p2_slot;
@@ -572,6 +608,7 @@ module fanacom_top #(
         p2_c <= (p1_d > 18'sd40960) ? 17'sd40960 : (p1_d < -18'sd40960) ? -17'sd40960 : p1_d[16:0];
         key_ack <= 1'b0;
         li_pend <= li_pend | (cx_in_v ? li_on : 2'd0);
+        ad_pend <= ad_pend | (pm_v ? pm_on : 2'd0);
         if (p2_v && !(iw_valid && (iw_key || iw_line))) begin   // the latest result wins a write still waiting
             iw_valid <= 1'b1;                       // (but not a switch's or a line-in sample's:
             iw_key   <= 1'b0;                       // the input's next result comes soon)
@@ -595,10 +632,17 @@ module fanacom_top #(
             iw_slot   <= li_pend[0] ? li_slot[0] : li_slot[1];
             iw_data   <= li_pend[0] ? {cx_in_l[23], cx_in_l, 7'd0} : {cx_in_r[23], cx_in_r, 7'd0};
             li_pend   <= (li_pend | (cx_in_v ? li_on : 2'd0)) & (li_pend[0] ? 2'b10 : 2'b01);
+        end else if (!iw_valid && ad_pend != 2'd0) begin // a PmodAD1 sample (AD0 first), when nothing else waits
+            iw_valid  <= 1'b1;
+            iw_key    <= 1'b0;
+            iw_line   <= 1'b0;                      // (an XADC result may replace it: the next comes in 1 us)
+            iw_slot   <= ad_pend[0] ? pm_s0 : pm_s1;
+            iw_data   <= ad_pend[0] ? ad_q(pm_c0, pm_uni[0]) : ad_q(pm_c1, pm_uni[1]);
+            ad_pend   <= (ad_pend | (pm_v ? pm_on : 2'd0)) & (ad_pend[0] ? 2'b10 : 2'b01);
         end
         if (rst) begin
             p1_v <= 1'b0;  p2_v <= 1'b0;  iw_valid <= 1'b0;  iw_key <= 1'b0;  key_ack <= 1'b0;
-            iw_line <= 1'b0;  li_pend <= 2'd0;
+            iw_line <= 1'b0;  li_pend <= 2'd0;  ad_pend <= 2'd0;
             for (j = 0; j <= 8; j = j + 1) begin
                 in_raw[j] <= 16'd0;
                 in_count[j] <= 16'd0;
@@ -677,10 +721,11 @@ module fanacom_top #(
 
     // ---- the Pmod I2S2 on JA (FANAHCOM design/pmod-i2s2.md): line out from the slots' last values or
     // the Forth side's FIFO, line in into value slots and the Forth side's FIFO -----------------------
+    wire [6:0]  i2s_o;
     fanahcom_i2s2 #(.SETTLE_BITS(I2S_SETTLE)) codec (
-        .clk(clk), .rst(rst), .run(!own[13]),
+        .clk(clk), .rst(rst), .run(i2s_run),
         .ctl_we(io_we && io_a == 8'h68), .ctl_d(io_d[1:0]),
-        .pin_o(i2s_o), .sdout(i2s_sdout),
+        .pin_o(i2s_o), .sdout(pm_i[7]),
         .in_v(cx_in_v), .in_l(cx_in_l), .in_r(cx_in_r),
         .lo_on(lo_on),
         .lo_we({l_we && lo_on[1] && l_addr == lo_slot[1], l_we && lo_on[0] && l_addr == lo_slot[0]}),
@@ -688,6 +733,22 @@ module fanacom_top #(
         .pop(cx_pop), .in_pair(cx_pair),
         .push(io_we && io_a == 8'h6E), .out_pair(io_d),
         .status(cx_status), .play_l(cx_play_l), .play_r(cx_play_r));
+
+    // ---- the PmodAD1 on JA7..10 and the PmodDA2 on JB7..10 (FANAHCOM design/pmod-ad1-da2.md) --------
+    wire ad_cs, ad_sck, da_sync, da_dina, da_dinb, da_sclk;
+    fanahcom_pmodad pmodad (
+        .clk(clk), .rst(rst), .ad_run(ad_run), .da_run(da_run),
+        .io_we(io_we && io_a[7:4] == 4'h7), .io_a(io_a[3:0]), .io_d(io_d[31:0]),
+        .ra(ra[3:0]), .rword(pm_rword), .pop(pm_pop), .pair(pm_pair),
+        .ad_cs(ad_cs), .ad_sck(ad_sck), .ad_d0(pm_i[5]), .ad_d1(pm_i[6]),
+        .da_sync(da_sync), .da_dina(da_dina), .da_dinb(da_dinb), .da_sclk(da_sclk),
+        .ad_v(pm_v), .ad_code0(pm_c0), .ad_code1(pm_c1), .ad_on(pm_on), .ad_uni(pm_uni),
+        .ad_slot0(pm_s0), .ad_slot1(pm_s1), .l_we(l_we), .l_addr(l_addr), .l_val(l_val));
+    // which channels the pattern generator gives to this side, and what they carry
+    assign pm_sel = {da_run ? 4'hF : 4'h0, 4'h0, i2s_run ? 8'hFF : ad_run ? 8'hF0 : 8'h00};
+    assign pm_o   = {da_sclk, da_dinb, da_dina, da_sync, 4'h0,
+                     i2s_run ? {1'b0, i2s_o} : {ad_sck, 2'b00, ad_cs, 4'h0}};
+    assign pm_t   = {8'h00, i2s_run ? 8'h80 : 8'h60};
 
     // ---- the stream: the channels after every decimation-th OP frame into a FIFO ------------------
     // A write of 0xF030 sets the decimation and empties the FIFO; the next OP frame is sampled. The bus

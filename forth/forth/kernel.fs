@@ -1025,8 +1025,49 @@ variable run-end
   ."  in " dup 9 rshift $7F and . ." out " dup 16 rshift $7F and .
   dup $1000000 and if ." lost " then dup $2000000 and if ." missing " then
   $4000000 and if ." dropped " then cr ;
-: ja-pg ( -- ) $F060 engine@ drop $2000 or 0 $F060 engine! ;
-: ja-line ( -- ) $F060 engine@ drop $2000 invert and 0 $F060 engine! ;
+
+\ FANAHCOM (design/pmod-ad1-da2.md): the uses of the Pmod headers, bits 15..13 of
+\ the owner register. JA: the PmodAD1 on JA7..10 (after reset), the pattern
+\ generator, or the Pmod I2S2; JB: the PmodDA2 on JB7..10 (after reset) or the
+\ pattern generator. JA1..4 and JB1..4 stay the pattern generator's.
+: (own!) ( clear set -- ) $F060 engine@ drop rot invert and or 0 $F060 engine! ;
+: ja-ad1 ( -- ) $6000 0 (own!) ;
+: ja-pg ( -- ) $6000 $2000 (own!) ;
+: ja-line ( -- ) $6000 $4000 (own!) ;
+: jb-da2 ( -- ) $8000 0 (own!) ;
+: jb-pg ( -- ) $8000 $8000 (own!) ;
+
+\ The PmodAD1 (AD0, AD1) and the PmodDA2 (DA0, DA1): codes 0..4095 for 0..3.3 V,
+\ in MU 2048 = 0, 0 = -1, 4096 = +1. Unit 14 is the A/D's FIFO: one core reads it.
+: ad-status ( -- x ) $F070 engine@ drop ;
+: ad-ctl ( decim clear -- ) 12 lshift swap 16 lshift or ad-status $1F1 and or 0 $F070 engine! ;
+: ad@ ( ch -- u ) 1 and $F071 + engine@ drop 16 rshift $FFF and ;
+: fad@ ( ch -- ) ( F: -- v ) ad@ 2048 - s>f 2048e f/ ;
+: ad-volts ( ch -- ) ( F: -- v ) ad@ s>f 3.3e f* 4096e f/ ;
+: da! ( u ch -- ) 1 and $F07B + >r 0 max 4095 min 0 r> engine! ;
+: fda! ( ch -- ) ( F: v -- ) 2048e f* 2048e f+ fround f>s swap da! ;
+: da-volts! ( ch -- ) ( F: v -- ) 4096e f* 3.3e f/ fround f>s swap da! ;
+: ad-open ( n -- ) 14 (unit) 1 max 65535 min 1 ad-ctl ;
+: ad-close ( -- ) 14 (unit) 0 1 ad-ctl 14 unit-free ;
+: ad? ( -- n ) ad-status 10 rshift $1FF and ;
+: ad-pair@ ( -- u0 u1 )
+  begin $F073 engine@ drop dup 0< 0= while drop repeat
+  dup $FFF and swap 16 rshift $FFF and ;
+\ rate and sampling point: set them before ad-open (a write stops the FIFO)
+: ad-rate! ( n -- ) 0<> 1 and ad-status $1F0 and or 0 $F070 engine! ;
+: ad-point! ( n -- ) 31 and 4 lshift ad-status 1 and or 0 $F070 engine! ;
+: ad-count ( -- n ) $F074 engine@ drop ;
+: ad-errors ( -- e0 e1 ) $F075 engine@ drop dup $FFFF and swap 16 rshift ;
+: .ad ( -- )
+  ad-status ." A/D " dup 1 and if ." 500 kS/s" else ." 1 MS/s" then
+  dup 512 and if ."  running" else ."  stopped" then
+  ."  point " dup 4 rshift 31 and . ." fifo " dup 10 rshift $1FF and .
+  $1000000 and if ." lost" then cr
+  ."  AD0 " 0 ad@ . 0 ad-volts f. ." V   AD1 " 1 ad@ . 1 ad-volts f. ." V" cr
+  ." D/A" $F078 engine@ drop dup 512 and if ."  running" else ."  stopped" then
+  1 and if ."  power down" then cr
+  ."  DA0 " $F079 engine@ drop 16 rshift $FFF and .
+  ."  DA1 " $F07A engine@ drop 16 rshift $FFF and . cr ;
 
 \ SNAP copies the data stack into SSNAP and the float stack into FSSNAP (bottom
 \ first) before each line, for the app's stack views. SDEPTH is -1 while the

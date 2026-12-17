@@ -89,6 +89,25 @@ public static class BoardSupport
         return w;
     }
 
+    /// <summary>
+    /// FANAHCOM: the PmodAD1's and PmodDA2's maps for a patch (design/pmod-ad1-da2.md): AD0/AD1 get the slots
+    /// the A/D writes, DA0/DA1 the slots of the sources they play, each with its range. A D/A output without a
+    /// cord is off: the Forth side's code plays.
+    /// </summary>
+    public static List<HardwareWrite> PmodWrites(PanelDocument doc, Table table)
+    {
+        var w = new List<HardwareWrite>();
+        for (int c = 0; c < HardwareImage.PmodChannels; c++)
+        {
+            string ad = $"{ElementType.PmodIn.Prefix}{c}", da = $"{ElementType.PmodOut.Prefix}{c}";
+            w.Add(new(HardwareImage.PmodAdMap + c, doc.Find(ad) is { Kind: ElementKind.PmodIn } i && table.HasSlot(ad)
+                ? HardwareImage.PmodWord(table.SlotOf(ad), true, i.Unipolar) : 0));
+            w.Add(new(HardwareImage.PmodDaMap + c, doc.Find(da) is { Kind: ElementKind.PmodOut } o && doc.WireAt(da, "in") is { } cord && table.HasSlot(cord.From)
+                ? HardwareImage.PmodWord(table.SlotOf(cord.From), true, o.Unipolar) : 0));
+        }
+        return w;
+    }
+
     /// <summary>The MAX1000 accelerometer's axis maps for a patch's axes (name, index 0 X … 2 Z): each axis
     /// in the patch writes its slot, the others are off.</summary>
     public static List<HardwareWrite> AccelMaps(IReadOnlyCollection<(string Name, int Index)> axes, Table table, BoardProfile profile)

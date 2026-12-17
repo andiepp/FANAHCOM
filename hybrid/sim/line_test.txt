@@ -1,3 +1,4 @@
+ja-line
 : settled begin line-status 256 and until ;
 line-open settled .line
 : w16 16 0 do i 1+ 4096 * i 1+ -1000 * line! loop ;

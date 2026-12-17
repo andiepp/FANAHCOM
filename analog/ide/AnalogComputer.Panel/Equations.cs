@@ -186,6 +186,14 @@ public static class Equations
             foreach (var e in played)
                 lines.Add(new Line(e.Name, Format(Source(e, "in"))));
         }
+        // FANAHCOM: the D/A outputs (the PmodDA2) and what they play
+        var shown = Sorted(doc, ElementKind.PmodOut).Where(e => doc.WireAt(e.Name, "in") is not null).ToList();
+        if (shown.Count > 0)
+        {
+            lines.Add(new Line("D/A out (±1 MU: 0 … 3.3 V; unipolar 0 … 1 MU)", null));
+            foreach (var e in shown)
+                lines.Add(new Line(e.Unipolar ? $"{e.Name} (0 … 1)" : e.Name, Format(Source(e, "in"))));
+        }
         var probed = doc.Scope.Channels.Select((n, ch) => (n, ch)).Where(c => c.n is not null).ToList();
         if (probed.Count > 0)
         {

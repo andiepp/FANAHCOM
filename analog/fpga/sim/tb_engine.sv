@@ -39,10 +39,32 @@ module tb_engine;
     logic [1:0]  bresp, rresp;
     logic [1:0]  aud;                  // FANAHCOM
     logic [12:0] owners;
-    logic        ja_pg;                // FANAHCOM, Pmod I2S2: JA to the pattern generator
-    logic [6:0]  i2s_o;                // the codec's pins
+    logic [15:0] pm_sel, pm_o, pm_t;   // FANAHCOM: the Pmod channels the analog side drives
+    wire  [6:0]  i2s_o = pm_o[6:0];    // the Pmod I2S2's pins
     logic        i2s_sd = 0;           // line out looped back to line in, as with the cable: SDIN taken at SCLK's
     always @(posedge i2s_o[2]) i2s_sd <= i2s_o[3];   // rising edge, when the A/D puts out its bit
+    // the PmodAD1 and PmodDA2 (design/pmod-ad1-da2.md, T2) through the pattern generator's I/O registers,
+    // DA2 channel A looped to AD1 input 0, B to 1: the A/D converts what the D/A put out last
+    logic [15:0] pm_q = 16'hFFFF;
+    always @(posedge clk) pm_q <= pm_o;
+    wire         p_cs = pm_q[4], p_sck = pm_q[7], p_sync = pm_q[12], p_dina = pm_q[13], p_dinb = pm_q[14], p_sclk = pm_q[15];
+    logic [15:0] da_sa = 0, da_sb = 0, da_a = 0, da_b = 0, ad_w0 = 0, ad_w1 = 0;
+    int          da_n = 0, ad_n = 0;
+    logic        ad_d0 = 0, ad_d1 = 0;
+    always @(negedge p_sync) da_n = 0;
+    always @(negedge p_sclk) if (!p_sync) begin
+        da_sa = {da_sa[14:0], p_dina};  da_sb = {da_sb[14:0], p_dinb};
+        if (++da_n == 16) begin da_a = da_sa; da_b = da_sb; end
+    end
+    always @(negedge p_cs) begin
+        ad_w0 = {4'd0, da_a[11:0]};  ad_w1 = {4'd0, da_b[11:0]};  ad_n = 0;
+        #30 begin ad_d0 = ad_w0[15]; ad_d1 = ad_w1[15]; end
+    end
+    always @(negedge p_sck) if (!p_cs) begin
+        ad_n++;
+        #30 if (ad_n < 16) begin ad_d0 = ad_w0[15 - ad_n]; ad_d1 = ad_w1[15 - ad_n]; end
+    end
+    wire  [15:0] pm_i = {8'd0, i2s_sd, ad_d1, ad_d0, 5'd0};
 
     fanacom_top #(.DEBOUNCE(40), .REFRESH_BITS(12), .I2S_SETTLE(2)) dut (
         .s_axi_aclk(clk), .s_axi_aresetn(!rst),
@@ -52,7 +74,7 @@ module tb_engine;
         .s_axi_araddr(araddr), .s_axi_arprot(3'd0), .s_axi_arvalid(arvalid), .s_axi_arready(arready),
         .s_axi_rdata(rdata), .s_axi_rresp(rresp), .s_axi_rvalid(rvalid), .s_axi_rready(1'b1),
         .led(led), .an_p(9'd0), .an_n(9'd0), .dac(dac), .cmp(cmp), .sw(sw), .btn(btn), .rgb(rgb),
-        .aud(aud), .owners(owners), .ja_pg(ja_pg), .i2s_o(i2s_o), .i2s_sdout(i2s_sd),
+        .aud(aud), .owners(owners), .pm_sel(pm_sel), .pm_o(pm_o), .pm_t(pm_t), .pm_i(pm_i),
         .xb_req(), .xb_a(), .xb_d(), .xb_ack(1'b0),
         .lk_req(1'b0), .lk_addr(16'd0), .lk_wdata(64'd0), .lk_we(1'b0), .lk_ack(), .lk_rdata());
 
@@ -523,7 +545,7 @@ module tb_engine;
             if (r[31:0] != 32'h1ABC || owners != 13'h1ABC) fail($sformatf("owner register %h, port %h", r[31:0], owners));
             push(16'hF060, 64'hFFFFFFFF);
             #1 read_one(16'hF060, r);
-            if (r[31:0] != 32'h3FFF || !ja_pg) fail($sformatf("owner register %h, expected 3FFF", r[31:0]));
+            if (r[31:0] != 32'hFFFF || pm_sel != 16'h0000) fail($sformatf("owner register %h, expected FFFF; Pmod channels %h", r[31:0], pm_sel));
             push(16'hF060, 64'd0);
             $display("%s %-45s mismatches %0d", errors == 0 ? "PASS" : "FAIL", "FANAHCOM: audio output, owner register", errors);
             total_errors += errors;
@@ -537,6 +559,8 @@ module tb_engine;
             int n, hit, w;
             errors = 0;
             w = 0;
+            push(16'hF060, 64'h4000);                               // JA: the Pmod I2S2 (wrapper 3.5)
+            #1 if (pm_sel != 16'hF0FF || pm_t != 16'h0080) fail($sformatf("I2S2 on JA: channels %h, inputs %h", pm_sel, pm_t));
             do begin repeat (1000) @(posedge clk); #1 read_one(16'hF068, r); w++; end while (!r[8] && w < 200);
             if (!r[8] || r[0]) fail($sformatf("codec not running at rate 0: %h", r[31:0]));
             push(16'hF068, 64'h2);                                  // empty the FIFOs
@@ -594,8 +618,8 @@ module tb_engine;
             push(16'hF060, 64'h2000);
             repeat (100) @(posedge clk);
             #1 read_one(16'hF068, r);
-            if (r[8] || i2s_o != 0 || !ja_pg) fail($sformatf("codec with JA given away: %h, pins %b", r[31:0], i2s_o));
-            push(16'hF060, 64'd0);
+            if (r[8] || i2s_o != 0 || pm_sel[7:0] != 0) fail($sformatf("codec with JA given away: %h, pins %b", r[31:0], i2s_o));
+            push(16'hF060, 64'h4000);
             push(16'hF068, 64'h1);                                  // rate 1
             w = 0;
             do begin repeat (1000) @(posedge clk); #1 read_one(16'hF068, r); w++; end while (!r[8] && w < 200);
@@ -613,7 +637,69 @@ module tb_engine;
             end
             if (hit != 1) fail($sformatf("rate 1: looped pair found %0d times in %0d pairs", hit, n));
             push(16'hF068, 64'h2);                                  // back to rate 0
+            push(16'hF060, 64'd0);                                  // JA: the PmodAD1 again
             $display("%s %-45s mismatches %0d", errors == 0 ? "PASS" : "FAIL", "FANAHCOM: Pmod I2S2 (T2)", errors);
+            total_errors += errors;
+        end
+        // FANAHCOM, PmodAD1 + PmodDA2 (design/pmod-ad1-da2.md, T2): DA2 looped to AD1 in logic. The Forth side's
+        // codes; the patch's DA0 (bipolar) and DA1 (unipolar) played and read back into slots through AD0, AD1;
+        // the FIFO; a map off; JA and JB given to the pattern generator
+        begin
+            logic [63:0] r, r2;
+            errors = 0;
+            #1 if (pm_sel != 16'hF0F0 || pm_t != 16'h0060) fail($sformatf("AD1/DA2 after reset: channels %h, inputs %h", pm_sel, pm_t));
+            push(16'hF07B, 64'h555);
+            push(16'hF07C, 64'hAAA);
+            repeat (800) @(posedge clk);
+            #1 read_one(16'hF071, r);
+            read_one(16'hF072, r2);
+            if (r[27:16] != 12'h555 || r2[27:16] != 12'hAAA) fail($sformatf("Forth codes looped: AD0 %h, AD1 %h", r[31:0], r2[31:0]));
+            push(16'hF079, {32'd0, 22'd0, 2'b01, 8'(slots + 3)});   // DA0: slot +3, bipolar
+            push(16'hF071, {32'd0, 22'd0, 2'b01, 8'(slots + 4)});   // AD0: slot +4, bipolar
+            push(16'hF07A, {32'd0, 22'd0, 2'b11, 8'(slots + 5)});   // DA1: slot +5, unipolar
+            push(16'hF072, {32'd0, 22'd0, 2'b11, 8'(slots + 6)});   // AD1: slot +6, unipolar
+            push(16'(slots + 3), {32'd0, 32'h20000000});            // +0.5 MU
+            push(16'(slots + 5), {32'd0, 32'h10000000});            // +0.25 MU
+            repeat (800) @(posedge clk);
+            #1 read_one(16'(slots + 4), r);
+            read_one(16'(slots + 6), r2);
+            if (r[31:0] != 32'h20000000 || r2[31:0] != 32'h10000000) fail($sformatf("patch looped: AD0 %h, AD1 %h", r[31:0], r2[31:0]));
+            read_one(16'hF079, r);
+            if (r[31:0] != {4'd0, 12'd3072, 6'd0, 2'b01, 8'(slots + 3)}) fail($sformatf("DA0 register %h", r[31:0]));
+            push(16'(slots + 3), {32'd0, 32'hE0000000});            // -0.5 MU
+            repeat (800) @(posedge clk);
+            #1 read_one(16'(slots + 4), r);
+            if (r[31:0] != 32'hE0000000) fail($sformatf("patch looped, -0.5 MU: AD0 %h", r[31:0]));
+            // the FIFO through the ARM's reads: every sample, emptied
+            push(16'hF070, {32'd0, 16'd1, 3'd0, 1'b1, 3'd0, 5'd10, 4'd0});
+            repeat (4000) @(posedge clk);
+            #1 read_one(16'hF070, r);
+            if (r[18:10] < 15 || r[18:10] > 21 || r[24] || !r[9]) fail($sformatf("A/D FIFO after 20 us: %h", r[31:0]));
+            for (int k = 0; k < 4; k++) begin
+                read_one(16'hF073, r);
+                if (r[31:0] != {1'b1, 3'd0, 12'd1024, 4'd0, 12'd1024}) fail($sformatf("A/D FIFO pair %0d: %h", k, r[31:0]));
+            end
+            push(16'hF070, {32'd0, 16'd0, 3'd0, 1'b1, 3'd0, 5'd10, 4'd0});
+            read_one(16'hF074, r);
+            read_one(16'hF075, r2);
+            if (r[31:0] < 40 || r2[31:0] != 0) fail($sformatf("A/D samples %0d, errors %h", r[31:0], r2[31:0]));
+            // DA0's map off: the Forth code again
+            push(16'hF079, 64'd0);
+            repeat (800) @(posedge clk);
+            #1 read_one(16'hF071, r);
+            if (r[27:16] != 12'h555) fail($sformatf("DA0 map off: AD0 %h", r[31:0]));
+            push(16'hF071, 64'd0);  push(16'hF072, 64'd0);  push(16'hF07A, 64'd0);
+            // JA, JB to the pattern generator
+            push(16'hF060, 64'hA000);
+            repeat (10) @(posedge clk);
+            #1 read_one(16'hF070, r);
+            read_one(16'hF078, r2);
+            if (pm_sel != 16'h0000 || r[9] || r2[9]) fail($sformatf("JA, JB given away: channels %h, A/D %h, D/A %h", pm_sel, r[31:0], r2[31:0]));
+            push(16'hF060, 64'd0);
+            repeat (10) @(posedge clk);
+            #1 read_one(16'hF078, r2);
+            if (pm_sel != 16'hF0F0 || !r2[9]) fail($sformatf("JA, JB back: channels %h, D/A %h", pm_sel, r2[31:0]));
+            $display("%s %-45s mismatches %0d", errors == 0 ? "PASS" : "FAIL", "FANAHCOM: PmodAD1 + PmodDA2 (T2)", errors);
             total_errors += errors;
         end
 `endif

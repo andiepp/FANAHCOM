@@ -7,7 +7,7 @@ and read its results, the way the hybrid installations of the 1960s paired an an
 with a digital one. This manual covers all of it: the IDE and the analog machine, the Forth
 cores and their window, Python scripts, and how the parts work together.
 
-As of 2026-12-16, for FANAHCOM 1.2 with firmware 2.2 (Teensy 4.1: firmware 3.1).
+As of 2026-12-17, for FANAHCOM 1.2 with firmware 2.3 (Teensy 4.1: firmware 3.1).
 
 ![The patch editor with the harmonic oscillator](images/editor.png)
 
@@ -53,6 +53,7 @@ analog pins can be tried on the PC alone.
 | Python scripts | **Python 3.9 or later with numpy** (matplotlib for the examples' plots) |
 | The analog outputs | An oscilloscope (with XY mode for phase portraits) and four RC low-pass filters, a resistor and a capacitor each (section 10.2) |
 | Line in and line out | A **Digilent Pmod I2S2** on header JA, its jumper JP1 in *SLV* (section 10.5) |
+| DC-coupled A/D and D/A | A **Digilent PmodAD1** in the lower row of header JA and a **Digilent PmodDA2** in the lower row of JB (section 10.6) |
 | The entry board, without Forth | A Trenz Electronic **MAX1000** running FANACOM, and the Intel Quartus Prime Lite programmer (section 11.1) |
 | The microcontroller board, one Forth core | A PJRC **Teensy 4.1** and the Teensy Loader (section 11.2) |
 
@@ -98,7 +99,7 @@ there before is still there.
 ### At power-up
 
 The analog machine waits in IC with nothing loaded, or loads and starts its stored startup
-patch (section 10.6). Then each Forth core gets the kernel, and runs its saved source if it has
+patch (section 10.7). Then each Forth core gets the kernel, and runs its saved source if it has
 one with autostart on (section 13.8). A startup patch carries its names, so a saved Forth source
 that runs the machine finds them.
 
@@ -127,7 +128,7 @@ option `pynq-z2` (chapter 27); everything else in this manual applies, with thes
 | Analog inputs A6 … A8 | there are no pins A6 … A11 on the shield; the three pairs reach the Raspberry Pi header (pins 24/22, 12/32, 36/38) without the shield's protection: 0 … 1 V only, or leave them unused |
 | Audio output | none: the board has no PWM audio amplifier (its own audio jacks belong to an ADAU1761 codec, which FANAHCOM does not use); line in and line out work with the Pmod I2S2 on JA |
 | Pins 26 … 41 | no inner shield row: pins 28 … 41 are on the Raspberry Pi header (pins 8, 11, 13, 15, 19, 21, 23, 16, 10, 18, 33, 35, 37, 40); pins 26 and 27 do not exist |
-| Pmod JA | its eight pins are shared with the Raspberry Pi header, which has 2.2 kΩ pull-ups on JA3, JA4, JA9 and JA10: leave the Raspberry Pi header free while something sits on JA. The Pmod I2S2 works there as on the Arty |
+| Pmod JA | its eight pins are shared with the Raspberry Pi header, which has 2.2 kΩ pull-ups on JA3, JA4, JA9 and JA10: leave the Raspberry Pi header free while something sits on JA. The Pmod I2S2 and the PmodAD1 work there as on the Arty |
 
 The firmware tells the IDE which board it runs on (firmware 2.2 and later): the IDE's machine
 display reads **BOARD PYNQ-Z2 · COMx**, and the Forth window's board view draws the PYNQ-Z2, with
@@ -334,6 +335,8 @@ S32, and so on). **F2** shows help for the selected element.
 | Digital input (D) | 8 | A value the Forth cores (or a script) write. In SIM: set by hand. Chapter 12. |
 | Line in (LI0, LI1) | 2 | With a Pmod I2S2: line in L and R, −1 … +1 MU at full scale. In SIM: a value set by hand. Section 10.5. |
 | Line out (LO0, LO1) | 2 | With a Pmod I2S2: line out L and R play their input, −1 … +1 MU at full scale. No output. |
+| A/D input (AD0, AD1) | 2 | With a PmodAD1: its inputs A0 and A1, DC-coupled, 0 … 3.3 V as −1 … +1 MU (or 0 … +1 MU, unipolar). In SIM: a value set by hand. Section 10.6. |
+| D/A output (DA0, DA1) | 2 | With a PmodDA2: its channels A and B play their input as 0 … 3.3 V for −1 … +1 MU (or 0 … +1 MU, unipolar). No output. |
 
 An open input jack is 0.
 
@@ -550,8 +553,9 @@ patch, and its symbol appears in the patch editor where there is room.
 
 ## The board's inputs and outputs
 
-The Arty Z7-20's analog inputs, its shield pins IO0 … IO7, its switches, buttons and LEDs and
-the Pmod I2S2 on header JA belong to the analog machine after power-up. The Forth cores can take
+The Arty Z7-20's analog inputs, its shield pins IO0 … IO7, its switches, buttons and LEDs, the
+PmodAD1 in the lower row of header JA and the PmodDA2 in the lower row of JB belong to the analog
+machine after power-up. The Forth cores can take
 the LEDs and pins from it (chapter 22); everything here describes the machine's own use.
 
 ### Analog inputs
@@ -612,7 +616,7 @@ In **SIM** a click flips a switch (one undo step), a button is pressed while
 the mouse holds it, and the LED symbols glow in the colour of their inputs.
 On the **board** the switches and buttons themselves decide: they are read on
 the board (debounced, 10 ms) and go into the machine without the PC, so they
-also work in a patch stored on the board (section 10.6); a click on them in the
+also work in a patch stored on the board (section 10.7); a click on them in the
 IDE only says so. The LEDs shine on the board at a quarter of their full
 current (the Arty's RGB LEDs are glaring), and the symbols show the same.
 The Forth cores read the switches and buttons too; the LEDs LD0 … LD3 and LD4/LD5 can be
@@ -621,7 +625,10 @@ given to them (chapter 22).
 ### Line in and line out
 
 A **Digilent Pmod I2S2** on header JA gives the board a stereo line input and a stereo line
-output: 24-bit converters at 48.828 kHz or 97.656 kHz (the engine's 200 MHz divided by 4096 or
+output, for audio (it does not pass DC; for slow or static signals see section 10.6). Header JA
+belongs to the PmodAD1 after power-up: before plugging the I2S2 in, give JA to the codec with
+`ja-line` in the Forth window, after every power-up (and take the AD1 out; both cannot share JA).
+The I2S2 has 24-bit converters at 48.828 kHz or 97.656 kHz (the engine's 200 MHz divided by 4096 or
 2048, a little above 48 and 96 kHz). Full scale is ±1 MU, about 2 V peak at the jacks. Put the
 module's jumper JP1 in *SLV*: the board makes the clocks.
 
@@ -641,6 +648,45 @@ samples (`line@`), or play line out L from the patch and R from Forth. The examp
 *FANAHCOM: line in through a 1 kHz filter* (`examples/line-filter.acpatch`) filters line in L
 with a first-order filter at the engine's frame rate: the low-pass to LO0, the high-pass to LO1.
 The rate is a Forth setting (`line-rate!`); after power-up it is 48.828 kHz.
+
+### A/D and D/A (PmodAD1, PmodDA2)
+
+A **Digilent PmodAD1** in the lower row of header JA (JA7 … JA12) and a **Digilent PmodDA2** in
+the lower row of JB (JB7 … JB12) give the machine two analog inputs and two analog outputs that
+are **DC-coupled**: unlike the line codec they reach static values, as an analog computer's
+inputs and outputs should. Both are 12-bit converters at 0 … 3.3 V, converted or updated every
+microsecond. The upper rows of JA and JB stay with the Forth pattern generator (channels 0 … 3
+and 8 … 11).
+
+**A/D inputs** (AD0 for the module's input A0, AD1 for A1; palette *A/D input (PmodAD1)*, rack
+module *A/D inputs AD0, AD1*) are sources like the analog inputs A0 … A8, but faster: each pair of
+conversions is written into their value slots every microsecond. The module has a two-pole
+anti-alias filter at about 500 kHz in front of each converter.
+
+**D/A outputs** (DA0 for channel A, DA1 for B; *D/A output (PmodDA2)*, rack module *D/A outputs
+DA0, DA1*) have one input and no output. Each microsecond the value at the input goes to the
+converter. Its output settles in about 8 µs, so it carries signals up to some 40 kHz well;
+for faster ones use the scope outputs IO0 … IO3. A D/A output without a cord leaves its channel
+to the Forth cores (`da!`, `fda!`, section 16.28). After power-up both stand at 1.65 V.
+
+**Range.** Right click an A/D or D/A element → *Range*:
+
+| Range | 0 V | 1.65 V | 3.3 V |
+|---|---|---|---|
+| Bipolar (the default) | −1 MU | 0 | +1 MU |
+| Unipolar | 0 | +0.5 MU | +1 MU |
+
+A value beyond the range is clamped at the D/A: −1.2 MU gives 0 V. The step is 1/2048 MU
+(1.6 mV) bipolar, 1/4096 MU unipolar.
+
+**The headers.** The Forth words `ja-pg` and `jb-pg` give a lower row to the pattern generator
+(the converter stops), `ja-ad1` and `jb-da2` give it back, `ja-line` gives JA to a Pmod I2S2
+(section 10.5). Never plug the I2S2 into JA while the AD1's use of JA is on: their outputs would
+drive against each other. The IDE never changes the headers' use; the Forth window's board view
+shows the taken Pmod pins as AD1, DA2 or I2S2.
+
+A first test needs one wire, from the DA2's output A to the AD1's input A0: patch a potentiometer
+to DA0 and AD0 to the scope, or in Forth `1234 0 da! 0 ad@ .` prints a code near 1234.
 
 ### Running without a PC
 
@@ -760,6 +806,7 @@ kernel. The IDE, the Forth and Python windows and the examples' programs work wi
 | Analog inputs, scope outputs, comparators | A0 … A8, IO0 … IO3, IO4 … IO7 | A0 … A8, four PWM outputs, four pins (below) |
 | Board's own | SW0, SW1, BTN0 … BTN3, LD4, LD5 | its LED, as LED0 |
 | Line in and line out | Pmod I2S2 | no |
+| A/D and D/A (DC-coupled) | PmodAD1, PmodDA2 | no |
 | Capture, stream, startup patch | yes | yes; the stream's buffer holds 8,192 samples (0.2 s at 40,000 a second), 1,048,576 with a PSRAM chip fitted |
 | Link | USB serial, 4,000,000 baud | USB (High Speed; the baud rate is ignored) |
 
@@ -2786,10 +2833,11 @@ sample rate by itself.
 for this core and empties both FIFOs, `line-close` and a restart of the core let it go. The
 codec runs whether a core has it or not; the IDE's patch keeps using it.
 
-**Header JA** belongs to the codec after power-up: the pattern generator's channels 0..7 do not
-reach JA then (JB is unaffected). `ja-pg` gives JA to the pattern generator and stops the codec,
-`ja-line` gives it back. While the module is plugged in, leave channel 7 (JA10, the module's
-A/D data output) off in `pg-enable`: `$FF00 pg-enable` is safe, `$FFFF pg-enable` drives against it.
+**Header JA** belongs to the PmodAD1 after power-up (section 16.28): give it to the codec with
+`ja-line` **before** plugging the I2S2 in. Then the pattern generator's channels 0..7 do not reach
+JA (JB is unaffected). `ja-pg` gives JA to the pattern generator and stops the codec. While the
+module is plugged in and JA is the pattern generator's, leave channel 7 (JA10, the module's A/D
+data output) off in `pg-enable`: `$FF00 pg-enable` is safe, `$FFFF pg-enable` drives against it.
 
 | Word | Stack | Description |
 |---|---|---|
@@ -2803,8 +2851,8 @@ A/D data output) off in `pg-enable`: `$FF00 pg-enable` is safe, `$FFFF pg-enable
 | `fline@` | `( F: -- r-l r-r )` | The oldest input pair as floats, −1 … +1. |
 | `fline!` | `( F: r-l r-r -- )` | A pair of floats into the output FIFO, clamped to −1 … +1. |
 | `.line` | `( -- )` | Show the rate, whether the codec runs, the FIFO levels, and the flags: *lost* (line in found the input FIFO full), *missing* (the D/A found the output FIFO empty), *dropped* (a patch slot write was refused). |
-| `ja-pg` | `( -- )` | Header JA to the pattern generator; the codec stops. |
-| `ja-line` | `( -- )` | Header JA back to the codec. |
+| `ja-pg` | `( -- )` | Header JA to the pattern generator; the codec and the A/D stop. |
+| `ja-line` | `( -- )` | Header JA to the codec (all eight pins): only with an I2S2 plugged in, never with the AD1. |
 
 **Inside the words:**
 
@@ -2819,6 +2867,77 @@ An echo of line in to line out, through Forth, with the left side halved:
 ```forth
 : echo  line-open  begin line@ swap 2/ swap line! key? until  line-close ;
 ```
+
+### A/D and D/A (PmodAD1, PmodDA2)
+
+FANAHCOM's analog machine drives two more Digilent modules, both **DC-coupled**, so they reach
+static values (0 Hz), which the I2S2's audio codec cannot: a **PmodAD1** (two 12-bit A/D
+converters) on the **lower row of JA** (JA7 … JA12) and a **PmodDA2** (two 12-bit D/A
+converters) on the **lower row of JB** (JB7 … JB12). The upper rows stay with the pattern
+generator (channels 0 … 3 and 8 … 11). The cores reach the modules through the machine, as the
+words of section 16.26 do.
+
+**The A/D** converts both inputs every microsecond (1 MS/s; 500 kS/s with `1 ad-rate!`). Each
+pair goes into the patch's A/D elements (AD0 for input A0, AD1 for A1), into `ad@`'s latest
+codes and, while a core has it open, into a FIFO of 255 pairs that `ad-pair@` reads. The module
+has a two-pole anti-alias filter at about 500 kHz in front of each converter.
+
+**The D/A** plays, on each channel, the patch's D/A element when the patch has one with a cord
+(DA0 is channel A, DA1 channel B), and otherwise the code that `da!` or `fda!` wrote last. Its
+output settles in about 8 µs, so it carries signals up to some 40 kHz well. It starts at
+1.65 V (code 2048, 0 MU) after power-up.
+
+**Codes** are 0 … 4095 for 0 … 3.3 V. `fad@` and `fda!` use the bipolar scale of the patch
+elements: −1 … +1 for 0 … 3.3 V, 0 at 1.65 V. `ad-volts` and `da-volts!` use volts.
+
+**Sharing.** The FIFO is unit 14 of the peripheral owners (section 16.16): `ad-open` takes it for
+this core, `ad-close` and a restart of the core let it go. `ad@` and `da!` need no unit; the
+converters run whether a core has them or not, and the IDE's patch keeps using them.
+
+**The headers.** After power-up JA's lower row belongs to the AD1 and JB's to the DA2. `ja-pg`
+and `jb-pg` give a header's lower row to the pattern generator (channels 4 … 7 or 12 … 15) and
+stop the converter; `ja-ad1` and `jb-da2` give it back. `ja-line` gives all of JA to the
+Pmod I2S2 instead (section 16.27): run it **before** plugging an I2S2 into JA, because the AD1's
+outputs would otherwise drive against the I2S2's.
+
+| Word | Stack | Description |
+|---|---|---|
+| `ad@` | `( ch -- u )` | The latest code of A/D input `ch` (0 or 1), 0 … 4095. |
+| `fad@` | `( ch -- ) ( F: -- r )` | The latest sample of input `ch` as a float, −1 … +1 (1.65 V = 0). |
+| `ad-volts` | `( ch -- ) ( F: -- r )` | The latest sample of input `ch` in volts, 0 … 3.3. |
+| `da!` | `( u ch -- )` | Code `u` (clamped to 0 … 4095) to D/A channel `ch` (0 or 1), unless the patch plays it. |
+| `fda!` | `( ch -- ) ( F: r -- )` | A float, −1 … +1, to D/A channel `ch` (0 = 1.65 V). |
+| `da-volts!` | `( ch -- ) ( F: r -- )` | A voltage, 0 … 3.3, to D/A channel `ch`. |
+| `ad-open` | `( n -- )` | Take the A/D FIFO (unit 14), empty it and keep every `n`-th pair (1 … 65535). |
+| `ad-close` | `( -- )` | Stop and empty the FIFO and let it go. |
+| `ad?` | `( -- n )` | The number of pairs in the FIFO (0 … 255). |
+| `ad-pair@` | `( -- u0 u1 )` | The oldest pair from the FIFO; waits for one. |
+| `ad-rate!` | `( n -- )` | The rate: 0 for 1 MS/s, otherwise 500 kS/s. Takes effect after the current conversion; stops the FIFO, so call it before `ad-open`. |
+| `ad-point!` | `( n -- )` | The sampling point of the data lines in 5 ns steps (0 … 31, 10 after power-up). Stops the FIFO. |
+| `ad-count` | `( -- n )` | The number of conversions since power-up (wraps around). |
+| `ad-errors` | `( -- e0 e1 )` | Conversions whose leading zero bit read as 1, per input: a missing module or a bad sampling point. |
+| `.ad` | `( -- )` | Show the rate, whether the A/D runs, the sampling point, the FIFO level and *lost*, both inputs' codes and volts, whether the D/A runs and both channels' codes. |
+| `ja-ad1` | `( -- )` | Header JA's lower row to the AD1 (as after power-up); the upper row stays with the pattern generator. |
+| `jb-da2` | `( -- )` | Header JB's lower row to the DA2 (as after power-up). |
+| `jb-pg` | `( -- )` | Header JB to the pattern generator; the D/A stops (its outputs keep their last voltage). |
+
+`ja-pg` and `ja-line` are in section 16.27.
+
+**Inside the words:**
+
+| Word | Stack | Description |
+|---|---|---|
+| `ad-status` | `( -- x )` | The A/D's status: bit 0 the rate, 8 … 4 the sampling point, 9 running, 18 … 10 FIFO level, 24 lost. |
+| `ad-ctl` | `( n flag -- )` | Write the A/D's control register: keep every `n`-th pair in the FIFO (0: none), `flag` true empties it and clears *lost*; the rate and the sampling point stay. |
+| `(own!)` | `( clear set -- )` | Change the owner register (engine address $F060): clear the bits of `clear`, then set those of `set`. |
+
+A sawtooth on D/A channel A, and input A0 copied to D/A channel B through Forth:
+
+```forth
+: saw  begin  4096 0 do  i 0 da!  64 +loop  key? until ;
+: follow  begin  0 ad@ 1 da!  key? until ;
+```
+
 
 ## Forth examples
 
@@ -3301,8 +3420,9 @@ The analog machine, the two Forth cores and the IDE share one board. This table 
 | XADC (A0 … A8, temperature, supplies) | One converter for both: the analog machine reads the inputs, the Forth cores get every result too (the inputs about 42 kS/s each). |
 | Audio jack | The Forth cores' tone generator (`tone`, `wave`, `volume`, `beep`). The engine's audio output register (0xF058) plays a value slot instead while it is on. |
 | Switches, buttons | Both read them. |
-| Pmod JA | The analog machine's codec for a Pmod I2S2 after reset (line in and out, section 10.5). The owner register's bit 13 (Forth: `ja-pg`, back with `ja-line`) gives JA to the Forth pattern generator's channels 0..7 and stops the codec. |
-| Pmod JB | The Forth cores (pattern generator channels 8..15, peripherals). |
+| Pmod JA | After reset the upper row (JA1 … JA4) is the Forth pattern generator's (channels 0..3), the lower row (JA7 … JA10) the analog machine's PmodAD1 (section 10.6). The owner register's bits 14..13 choose: 00 the AD1 (`ja-ad1`), 01 all of JA to the pattern generator's channels 0..7 (`ja-pg`), 10 all of JA to the codec for a Pmod I2S2 (`ja-line`, section 10.5). |
+| Pmod JB | The upper row is the Forth cores' (pattern generator channels 8..11, peripherals), the lower row the analog machine's PmodDA2 after reset; the owner register's bit 15 (`jb-pg`, back with `jb-da2`) gives it to the pattern generator's channels 12..15. |
+| A/D and D/A (PmodAD1, PmodDA2) | The A/D writes the patch's AD0/AD1 and, at the same time, a FIFO one Forth core reads (`ad-open`, unit 14; `ad-pair@`); `ad@` reads the latest codes on any core. Each D/A channel plays the patch's DA0/DA1 when the patch has one with a cord, otherwise the code Forth wrote last (`da!`). |
 | Line in, line out (Pmod I2S2) | Line in goes to the patch's LI0/LI1 and, at the same time, into a FIFO the Forth cores read (`line@`). Each side of line out plays the patch's LO0/LO1 when the patch has one with a cord, otherwise a FIFO the Forth cores fill (`line!`). One core at a time takes the FIFOs (`line-open`, unit 13). |
 | USB serial port | One port for both, 4,000,000 baud: the IDE's messages and the Forth terminals; the IDE carries the Forth and Python windows. |
 
@@ -3409,7 +3529,9 @@ In the **Forth cores**:
 | An analog reading is near 3300 mV on A0..A5 without a signal | The same pin is a digital output driving high (`14 input` … `19 input`). |
 | An analog reading on A6..A11 stays at 0 | The − pin is above the + pin, or the − pin is not connected to GND. |
 | ` pattern running` when storing pattern steps | The generator plays: `pg-stop` first (section 16.14). the Forth window's *Load & start* does it for you. |
-| The pattern plays but the Pmod pins stay undriven | The channels are not enabled: `$FF00 pg-enable` for JB (or tick them in the Forth window). Every start of Forth disables them. JA belongs to the line codec until `ja-pg` (section 16.27). |
+| The pattern plays but the Pmod pins stay undriven | The channels are not enabled: `$FF00 pg-enable` for JB (or tick them in the Forth window). Every start of Forth disables them. The lower rows of JA and JB belong to the PmodAD1 and PmodDA2 until `ja-pg` and `jb-pg` (section 16.28). |
+| An A/D input reads 0 or nonsense, `ad-errors` counts up | The AD1 is not in the lower row of JA, or JA is not its: `ja-ad1`. `.ad` must show *A/D … running*. |
+| A D/A output stays at 1.65 V | The patch's D/A element has no cord and Forth wrote nothing, or JB's lower row is the pattern generator's: `jb-da2`. |
 | `pg-status` shows bit 4 (late), the board view *late* | A repeat or jump loop with steps too short for the generator: one pass needs at least one tick more than it has steps (section 16.14, *Timing*). |
 | A wait step never goes on | The trigger source or edge is wrong, or the pin never changes (open shield inputs read 1). `pg-trig` goes on by hand. |
 | A 16-bit source that writes I/O registers directly does nothing, or overwrites words | The I/O registers moved from `$8000` to `$100000` (section 15.3); `$8000` is now ordinary RAM. Use the pin, PWM and pattern words, or the new addresses. |
@@ -3446,6 +3568,7 @@ In the **Forth cores**:
 | Link | USB serial, 4,000,000 baud |
 | Startup patch | in the QSPI flash, up to 1 MB, CRC-checked, with its names |
 | Line in, line out | Pmod I2S2 on JA: 2 + 2 channels, 24 bit, 48.828 or 97.656 kHz, ±1 MU ≈ 2 V peak |
+| A/D, D/A (DC-coupled) | PmodAD1 on JA7 … JA12, PmodDA2 on JB7 … JB12: 2 + 2 channels, 12 bit, 0 … 3.3 V, 1 MS/s (A/D also 500 kS/s), D/A settling about 8 µs |
 | **Forth cores** | |
 | Cores | 2 × HF32, 32-bit stack machines, 50 MHz, one instruction per clock |
 | Memory | 128 KB a core (about 92 KB free), 4 KB shared |
@@ -3461,7 +3584,7 @@ In the **Forth cores**:
 | | Version |
 |---|---|
 | FANAHCOM | 1.2 (1.1: without the PYNQ-Z2's boot image and the Teensy 4.1; 1.0: without line in and line out) |
-| Firmware (ARM program) | 2.2, continuing FANACOM's numbering; the hello says wrapper 3.4, firmware 2.2 and the board (2.1: without the board, read as an Arty Z7-20; 2.0: without line in and line out) |
+| Firmware (ARM program) | 2.3, continuing FANACOM's numbering; the hello says wrapper 3.5, firmware 2.3 and the board (2.2: without the PmodAD1 and PmodDA2; 2.1: without the board, read as an Arty Z7-20; 2.0: without line in and line out) |
 | IDE | 1.2 |
 | Python package `fanahcom` | 1.2.0 |
 | Analog machine | FANACOM 1.3.1 (Arty Z7-20), with the hybrid link; the MAX1000's accelerometer from FANACOM 1.4 |

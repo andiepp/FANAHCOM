@@ -409,3 +409,9 @@ void analog_init(void)
     run_patch();                                   /* a stored patch starts computing at once */
     names_read_stored();                           /* and its names wait for the Forth cores */
 }
+
+/* the owner register (engine address 0xF060): its low word; the Forth window shows the Pmod pins it takes */
+uint32_t analog_owner(void)
+{
+    return Xil_In32(ENGINE + 8 * 0xF060u) & 0xFFFF;
+}

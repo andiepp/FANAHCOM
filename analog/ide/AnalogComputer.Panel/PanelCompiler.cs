@@ -22,12 +22,12 @@ public static class PanelCompiler
         // switches, buttons and digital inputs are inputs to the engine (slots the host, the board or
         // the Forth cores write, design 6.11, FANAHCOM 3.6)
         var cap = doc.Capacity;
-        var patch = new Patch { Capacity = cap with { Potentiometers = cap.Potentiometers + 1, Inputs = cap.Inputs + cap.Switches + cap.Buttons + cap.Digitals + cap.LineIns + cap.Accels } };
+        var patch = new Patch { Capacity = cap with { Potentiometers = cap.Potentiometers + 1, Inputs = cap.Inputs + cap.Switches + cap.Buttons + cap.Digitals + cap.LineIns + cap.Accels + cap.PmodIns } };
         var probed = new HashSet<string>(doc.Scope.Channels.Where(c => c is not null)!, StringComparer.Ordinal);
         // an LED shows the value slot of each source: a potentiometer there needs one of its own
         foreach (var w in doc.Wires)
-            if (doc.Find(w.To) is { } light && (BoardSupport.IsLight(light.Kind) || light.Kind == ElementKind.LineOut))
-                probed.Add(w.From);       // and a line output plays it
+            if (doc.Find(w.To) is { } light && (BoardSupport.IsLight(light.Kind) || light.Kind is ElementKind.LineOut or ElementKind.PmodOut))
+                probed.Add(w.From);       // and a line or D/A output plays it
         // FANAHCOM: a digital potentiometer, and one that feeds it, keep a slot of their own, so the
         // digital one's setting sits alone in one term word (design 3.6)
         foreach (var e in doc.Elements.Where(e => e.Kind == ElementKind.Potentiometer && e.Digital))
@@ -104,7 +104,7 @@ public static class PanelCompiler
                 case ElementKind.Reference:
                     patch.Reference(e.Name, e.Setting < 0 ? -1 : 1);
                     break;
-                case ElementKind.Input or ElementKind.Switch or ElementKind.Button or ElementKind.Digital or ElementKind.LineIn or ElementKind.Accel:
+                case ElementKind.Input or ElementKind.Switch or ElementKind.Button or ElementKind.Digital or ElementKind.LineIn or ElementKind.Accel or ElementKind.PmodIn:
                     patch.Input(e.Name);
                     break;
                 case ElementKind.Generator:

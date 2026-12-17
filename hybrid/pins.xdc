@@ -115,8 +115,9 @@ set_property -dict { PACKAGE_PIN V16  IOSTANDARD LVCMOS33 SLEW FAST DRIVE 8 } [g
 set_property -dict { PACKAGE_PIN W16  IOSTANDARD LVCMOS33 SLEW FAST DRIVE 8 } [get_ports { pmod[13] }]
 set_property -dict { PACKAGE_PIN V12  IOSTANDARD LVCMOS33 SLEW FAST DRIVE 8 } [get_ports { pmod[14] }]
 set_property -dict { PACKAGE_PIN W13  IOSTANDARD LVCMOS33 SLEW FAST DRIVE 8 } [get_ports { pmod[15] }]
-## Pmod I2S2 on JA (design/pmod-i2s2.md): JA10 is the A/D's SDOUT, synchronised by two flip-flops
-set_false_path -from [get_ports { pmod[7] }]
+## Pmod I2S2 on JA (design/pmod-i2s2.md): JA10 is the A/D's SDOUT; PmodAD1 on JA7..10
+## (design/pmod-ad1-da2.md): JA8, JA9 its data. All synchronised by two flip-flops, sampled at a set point
+set_false_path -from [get_ports { pmod[5] pmod[6] pmod[7] }]
 
 ## Human-facing and software-timed I/O: no I/O timing
 set_false_path -from [get_ports { btn[*] sw[*] ck_io[*] ck_a[*] ck_ioh[*] ck_x[*] }]

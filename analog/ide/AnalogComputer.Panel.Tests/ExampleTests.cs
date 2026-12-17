@@ -21,7 +21,7 @@ public class ExampleTests
         Assert.True(error is null, error);
         var e = new Engine(table!);
         // the inputs and the board's switches and buttons as SIM sets them
-        foreach (var i in doc.Elements.Where(x => x.Kind is ElementKind.Input or ElementKind.Digital or ElementKind.LineIn or ElementKind.Accel))
+        foreach (var i in doc.Elements.Where(x => x.Kind is ElementKind.Input or ElementKind.Digital or ElementKind.LineIn or ElementKind.Accel or ElementKind.PmodIn))
             e.SetInput(i.Name, i.Setting);
         foreach (var (name, value) in BoardSupport.KeyValues(doc))
             e.SetInput(name, value);

@@ -89,6 +89,7 @@ Contents:
   - [5.25 Two cores](#525-two-cores)
   - [5.26 The analog machine (FANAHCOM)](#526-the-analog-machine-fanahcom)
   - [5.27 Line in and line out (Pmod I2S2)](#527-line-in-and-line-out-pmod-i2s2)
+  - [5.28 A/D and D/A (PmodAD1, PmodDA2)](#528-ad-and-da-pmodad1-pmodda2)
 - **[6. Examples](#6-examples)**
   - [6.1 LEDs and buttons](#61-leds-and-buttons)
   - [6.2 Shield connector](#62-shield-connector)
@@ -2086,10 +2087,11 @@ sample rate by itself.
 for this core and empties both FIFOs, `line-close` and a restart of the core let it go. The
 codec runs whether a core has it or not; the IDE's patch keeps using it.
 
-**Header JA** belongs to the codec after power-up: the pattern generator's channels 0..7 do not
-reach JA then (JB is unaffected). `ja-pg` gives JA to the pattern generator and stops the codec,
-`ja-line` gives it back. While the module is plugged in, leave channel 7 (JA10, the module's
-A/D data output) off in `pg-enable`: `$FF00 pg-enable` is safe, `$FFFF pg-enable` drives against it.
+**Header JA** belongs to the PmodAD1 after power-up (section 5.28): give it to the codec with
+`ja-line` **before** plugging the I2S2 in. Then the pattern generator's channels 0..7 do not reach
+JA (JB is unaffected). `ja-pg` gives JA to the pattern generator and stops the codec. While the
+module is plugged in and JA is the pattern generator's, leave channel 7 (JA10, the module's A/D
+data output) off in `pg-enable`: `$FF00 pg-enable` is safe, `$FFFF pg-enable` drives against it.
 
 | Word | Stack | Description |
 |---|---|---|
@@ -2103,8 +2105,8 @@ A/D data output) off in `pg-enable`: `$FF00 pg-enable` is safe, `$FFFF pg-enable
 | `fline@` | `( F: -- r-l r-r )` | The oldest input pair as floats, −1 … +1. |
 | `fline!` | `( F: r-l r-r -- )` | A pair of floats into the output FIFO, clamped to −1 … +1. |
 | `.line` | `( -- )` | Show the rate, whether the codec runs, the FIFO levels, and the flags: *lost* (line in found the input FIFO full), *missing* (the D/A found the output FIFO empty), *dropped* (a patch slot write was refused). |
-| `ja-pg` | `( -- )` | Header JA to the pattern generator; the codec stops. |
-| `ja-line` | `( -- )` | Header JA back to the codec. |
+| `ja-pg` | `( -- )` | Header JA to the pattern generator; the codec and the A/D stop. |
+| `ja-line` | `( -- )` | Header JA to the codec (all eight pins): only with an I2S2 plugged in, never with the AD1. |
 
 **Inside the words:**
 
@@ -2119,6 +2121,77 @@ An echo of line in to line out, through Forth, with the left side halved:
 ```forth
 : echo  line-open  begin line@ swap 2/ swap line! key? until  line-close ;
 ```
+
+### 5.28 A/D and D/A (PmodAD1, PmodDA2)
+
+FANAHCOM's analog machine drives two more Digilent modules, both **DC-coupled**, so they reach
+static values (0 Hz), which the I2S2's audio codec cannot: a **PmodAD1** (two 12-bit A/D
+converters) on the **lower row of JA** (JA7 … JA12) and a **PmodDA2** (two 12-bit D/A
+converters) on the **lower row of JB** (JB7 … JB12). The upper rows stay with the pattern
+generator (channels 0 … 3 and 8 … 11). The cores reach the modules through the machine, as the
+words of section 5.26 do.
+
+**The A/D** converts both inputs every microsecond (1 MS/s; 500 kS/s with `1 ad-rate!`). Each
+pair goes into the patch's A/D elements (AD0 for input A0, AD1 for A1), into `ad@`'s latest
+codes and, while a core has it open, into a FIFO of 255 pairs that `ad-pair@` reads. The module
+has a two-pole anti-alias filter at about 500 kHz in front of each converter.
+
+**The D/A** plays, on each channel, the patch's D/A element when the patch has one with a cord
+(DA0 is channel A, DA1 channel B), and otherwise the code that `da!` or `fda!` wrote last. Its
+output settles in about 8 µs, so it carries signals up to some 40 kHz well. It starts at
+1.65 V (code 2048, 0 MU) after power-up.
+
+**Codes** are 0 … 4095 for 0 … 3.3 V. `fad@` and `fda!` use the bipolar scale of the patch
+elements: −1 … +1 for 0 … 3.3 V, 0 at 1.65 V. `ad-volts` and `da-volts!` use volts.
+
+**Sharing.** The FIFO is unit 14 of the peripheral owners (section 5.16): `ad-open` takes it for
+this core, `ad-close` and a restart of the core let it go. `ad@` and `da!` need no unit; the
+converters run whether a core has them or not, and the IDE's patch keeps using them.
+
+**The headers.** After power-up JA's lower row belongs to the AD1 and JB's to the DA2. `ja-pg`
+and `jb-pg` give a header's lower row to the pattern generator (channels 4 … 7 or 12 … 15) and
+stop the converter; `ja-ad1` and `jb-da2` give it back. `ja-line` gives all of JA to the
+Pmod I2S2 instead (section 5.27): run it **before** plugging an I2S2 into JA, because the AD1's
+outputs would otherwise drive against the I2S2's.
+
+| Word | Stack | Description |
+|---|---|---|
+| `ad@` | `( ch -- u )` | The latest code of A/D input `ch` (0 or 1), 0 … 4095. |
+| `fad@` | `( ch -- ) ( F: -- r )` | The latest sample of input `ch` as a float, −1 … +1 (1.65 V = 0). |
+| `ad-volts` | `( ch -- ) ( F: -- r )` | The latest sample of input `ch` in volts, 0 … 3.3. |
+| `da!` | `( u ch -- )` | Code `u` (clamped to 0 … 4095) to D/A channel `ch` (0 or 1), unless the patch plays it. |
+| `fda!` | `( ch -- ) ( F: r -- )` | A float, −1 … +1, to D/A channel `ch` (0 = 1.65 V). |
+| `da-volts!` | `( ch -- ) ( F: r -- )` | A voltage, 0 … 3.3, to D/A channel `ch`. |
+| `ad-open` | `( n -- )` | Take the A/D FIFO (unit 14), empty it and keep every `n`-th pair (1 … 65535). |
+| `ad-close` | `( -- )` | Stop and empty the FIFO and let it go. |
+| `ad?` | `( -- n )` | The number of pairs in the FIFO (0 … 255). |
+| `ad-pair@` | `( -- u0 u1 )` | The oldest pair from the FIFO; waits for one. |
+| `ad-rate!` | `( n -- )` | The rate: 0 for 1 MS/s, otherwise 500 kS/s. Takes effect after the current conversion; stops the FIFO, so call it before `ad-open`. |
+| `ad-point!` | `( n -- )` | The sampling point of the data lines in 5 ns steps (0 … 31, 10 after power-up). Stops the FIFO. |
+| `ad-count` | `( -- n )` | The number of conversions since power-up (wraps around). |
+| `ad-errors` | `( -- e0 e1 )` | Conversions whose leading zero bit read as 1, per input: a missing module or a bad sampling point. |
+| `.ad` | `( -- )` | Show the rate, whether the A/D runs, the sampling point, the FIFO level and *lost*, both inputs' codes and volts, whether the D/A runs and both channels' codes. |
+| `ja-ad1` | `( -- )` | Header JA's lower row to the AD1 (as after power-up); the upper row stays with the pattern generator. |
+| `jb-da2` | `( -- )` | Header JB's lower row to the DA2 (as after power-up). |
+| `jb-pg` | `( -- )` | Header JB to the pattern generator; the D/A stops (its outputs keep their last voltage). |
+
+`ja-pg` and `ja-line` are in section 5.27.
+
+**Inside the words:**
+
+| Word | Stack | Description |
+|---|---|---|
+| `ad-status` | `( -- x )` | The A/D's status: bit 0 the rate, 8 … 4 the sampling point, 9 running, 18 … 10 FIFO level, 24 lost. |
+| `ad-ctl` | `( n flag -- )` | Write the A/D's control register: keep every `n`-th pair in the FIFO (0: none), `flag` true empties it and clears *lost*; the rate and the sampling point stay. |
+| `(own!)` | `( clear set -- )` | Change the owner register (engine address $F060): clear the bits of `clear`, then set those of `set`. |
+
+A sawtooth on D/A channel A, and input A0 copied to D/A channel B through Forth:
+
+```forth
+: saw  begin  4096 0 do  i 0 da!  64 +loop  key? until ;
+: follow  begin  0 ad@ 1 da!  key? until ;
+```
+
 
 ## 6. Examples
 

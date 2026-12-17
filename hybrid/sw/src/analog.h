@@ -3,7 +3,7 @@
 #define ANALOG_H
 #include <stdint.h>
 
-#define ANALOG_FIRMWARE  0x00020002u     /* 2.2: the board's ID; 2.1: the Pmod I2S2 words; 2.0: release 1.0 */
+#define ANALOG_FIRMWARE  0x00020003u     /* 2.3: PmodAD1/DA2 (owner in the pg line); 2.2: the board's ID; 2.1: the Pmod I2S2 words; 2.0: release 1.0 */
 
 /* The board the program is built for (design/pynq-z2.md): build_sw.tcl defines FANAHCOM_BOARD 1 for
  * the TUL PYNQ-Z2; without it the program is the Arty Z7-20's. The hello's last byte and the version
@@ -24,6 +24,7 @@ void analog_init(void);                  /* after flash_init: runs the stored st
 void analog_message(uint8_t cmd, const uint8_t *p, uint32_t n);
 void analog_refuse(uint8_t cmd, uint8_t status);
 void analog_drain(void);                 /* the stream's FIFO into the ring: call whenever waiting */
+uint32_t analog_owner(void);             /* the owner register 0xF060: who has JA and JB (design/pmod-ad1-da2.md 4.1) */
 
 /* FANAHCOM (design 3.6): the IDE's name table for the Forth cores (command 0x0B) */
 #define NAMES_MAX  8192u

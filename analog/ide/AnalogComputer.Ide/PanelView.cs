@@ -256,7 +256,7 @@ public sealed class PanelView : FrameworkElement
     {
         var s = snapshot;
         bool overloaded = s is not null && s.Overloaded(e.Name);
-        if (overloaded && e.Kind is not (ElementKind.Reference or ElementKind.Input or ElementKind.Digital or ElementKind.LineIn or ElementKind.Accel))
+        if (overloaded && e.Kind is not (ElementKind.Reference or ElementKind.Input or ElementKind.Digital or ElementKind.LineIn or ElementKind.Accel or ElementKind.PmodIn))
             Retro.Lamp(dc, SymbolShape.Map(e, SymbolPainter.LampOf(e.Kind)), 5, Retro.LampRed, true);
         if (channelOf.TryGetValue(e.Name, out int ch))
         {
@@ -271,7 +271,7 @@ public sealed class PanelView : FrameworkElement
             dc.DrawRoundedRectangle(PanelPalette.Channels[ch], null, r, 2, 2);
             painter.DrawText(dc, PanelPalette.ChannelName(ch), 9.5, Brushes.White, new Point(r.X + 6.5, r.Y - 0.5), 0.5, isBold: true);
         }
-        if (ShowPeaks && s is not null && s.Has(e.Name) && e.Kind is not (ElementKind.Reference or ElementKind.Input or ElementKind.Digital or ElementKind.LineIn or ElementKind.Accel))
+        if (ShowPeaks && s is not null && s.Has(e.Name) && e.Kind is not (ElementKind.Reference or ElementKind.Input or ElementKind.Digital or ElementKind.LineIn or ElementKind.Accel or ElementKind.PmodIn))
         {
             double pk = s.PeakOf(e.Name);
             var brush = overloaded ? palette.Error : pk > 0.9 ? palette.Warning : palette.Faint;
@@ -814,10 +814,11 @@ public sealed class PanelView : FrameworkElement
             InvalidateVisual();
             return true;
         }
-        if (el.Kind is not (ElementKind.Potentiometer or ElementKind.Input or ElementKind.Digital or ElementKind.LineIn or ElementKind.Accel))
+        if (el.Kind is not (ElementKind.Potentiometer or ElementKind.Input or ElementKind.Digital or ElementKind.LineIn or ElementKind.Accel or ElementKind.PmodIn))
             return false;
         double step = fine ? 0.001 : 0.01;
-        double min = el.Kind is ElementKind.Input or ElementKind.Digital or ElementKind.LineIn or ElementKind.Accel ? -1 : Parameter.LowestSetting(el);
+        double min = el.Kind is ElementKind.PmodIn && el.Unipolar ? 0
+            : el.Kind is ElementKind.Input or ElementKind.Digital or ElementKind.LineIn or ElementKind.Accel or ElementKind.PmodIn ? -1 : Parameter.LowestSetting(el);
         double value = Math.Clamp(Math.Round(el.Setting + direction * step, 6), min, 1);
         if (value != el.Setting)
         {
@@ -1166,6 +1167,17 @@ public sealed class PanelView : FrameworkElement
             case ElementKind.Input or ElementKind.Digital or ElementKind.LineIn when !rack:
                 menu.Items.Add(Item("SIM _value…", () => Edit(el)));
                 break;
+            case ElementKind.PmodIn or ElementKind.PmodOut:
+            {
+                // FANAHCOM (design/pmod-ad1-da2.md): what the converter's 0 … 3.3 V mean
+                var range = new MenuItem { Header = "_Range" };
+                range.Items.Add(Item("Bipolar: 0 … 3.3 V = −1 … +1 MU (1.65 V = 0)", () => Change(() => el.Unipolar = false), !el.Unipolar));
+                range.Items.Add(Item("Unipolar: 0 … 3.3 V = 0 … +1 MU", () => Change(() => { el.Unipolar = true; if (el.Setting < 0) el.Setting = 0; }), el.Unipolar));
+                menu.Items.Add(range);
+                if (el.Kind == ElementKind.PmodIn && !rack)
+                    menu.Items.Add(Item("SIM _value…", () => Edit(el)));
+                break;
+            }
             case ElementKind.Accel:
                 AccelMenu(menu, el, rack);
                 break;
@@ -1277,7 +1289,7 @@ public sealed class PanelView : FrameworkElement
             Change(() => el.Setting = el.Setting < 0 ? 1 : -1);
             return;
         }
-        if (Overlay is null || el.Kind is not (ElementKind.Potentiometer or ElementKind.Input or ElementKind.Digital or ElementKind.LineIn or ElementKind.Accel or ElementKind.Generator))
+        if (Overlay is null || el.Kind is not (ElementKind.Potentiometer or ElementKind.Input or ElementKind.Digital or ElementKind.LineIn or ElementKind.Accel or ElementKind.PmodIn or ElementKind.Generator))
             return;
         bool frequency = el.Kind == ElementKind.Generator && !amplitude;
         var box = new TextBox
@@ -1316,11 +1328,12 @@ public sealed class PanelView : FrameworkElement
                 SetValue(el, pv);
             else if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double v))
             {
-                double min = el.Kind is ElementKind.Input or ElementKind.Digital or ElementKind.LineIn or ElementKind.Accel ? -1 : 0;
+                double min = el.Kind is ElementKind.PmodIn && el.Unipolar ? 0
+                    : el.Kind is ElementKind.Input or ElementKind.Digital or ElementKind.LineIn or ElementKind.Accel or ElementKind.PmodIn ? -1 : 0;
                 if (v < min || v > 1)
                     Message?.Invoke(el.Kind switch
                     {
-                        ElementKind.Input or ElementKind.Digital or ElementKind.LineIn or ElementKind.Accel => "an input is between −1 and +1 machine unit",
+                        ElementKind.Input or ElementKind.Digital or ElementKind.LineIn or ElementKind.Accel or ElementKind.PmodIn => "an input is between −1 and +1 machine unit",
                         ElementKind.Generator => "the amplitude goes from 0 to 1 machine unit",
                         _ => "a potentiometer goes from 0 to 1; use weight 10 or an inverter",
                     });
