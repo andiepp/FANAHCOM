@@ -7,7 +7,7 @@ and read its results, the way the hybrid installations of the 1960s paired an an
 with a digital one. This manual covers all of it: the IDE and the analog machine, the Forth
 cores and their window, Python scripts, and how the parts work together.
 
-As of 2026-12-17, for FANAHCOM 1.3 with firmware 2.3 (Teensy 4.1: firmware 3.1).
+As of 2026-12-18, for FANAHCOM 1.3.1 with firmware 2.3 (Teensy 4.1: firmware 3.1).
 
 ![The patch editor with the harmonic oscillator](images/editor.png)
 
@@ -215,7 +215,7 @@ Still connected, choose **Machine → Forth window**. The window shows core 0's 
 kernel's banner is there, or appears after **Restart**:
 
 ```
-[fanahcom] 2.2, core 0, kernel 9217 words loaded and verified
+[fanahcom] 2.3, core 0, kernel 9561 words loaded and verified
 
 HF32 Forth on Arty Z7-20
 2 3 + . 5  ok
@@ -2852,7 +2852,7 @@ data output) off in `pg-enable`: `$FF00 pg-enable` is safe, `$FFFF pg-enable` dr
 | `fline!` | `( F: r-l r-r -- )` | A pair of floats into the output FIFO, clamped to −1 … +1. |
 | `.line` | `( -- )` | Show the rate, whether the codec runs, the FIFO levels, and the flags: *lost* (line in found the input FIFO full), *missing* (the D/A found the output FIFO empty), *dropped* (a patch slot write was refused). |
 | `ja-pg` | `( -- )` | Header JA to the pattern generator; the codec and the A/D stop. |
-| `ja-line` | `( -- )` | Header JA to the codec (all eight pins): only with an I2S2 plugged in, never with the AD1. |
+| `ja-line` | `( -- )` | Header JA to the codec (all eight pins): run it before plugging an I2S2 in, never with the AD1 on JA. |
 
 **Inside the words:**
 

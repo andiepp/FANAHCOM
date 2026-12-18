@@ -9853,7 +9853,7 @@
 {
 "name": "ja-line",
 "stack": "( -- )",
-"text": "Header JA to the codec (all eight pins): only with an I2S2 plugged in, never with the AD1.",
+"text": "Header JA to the codec (all eight pins): run it before plugging an I2S2 in, never with the AD1 on JA.",
 "section": "5.27 Line in and line out (Pmod I2S2)",
 "area": "Line in and line out (Pmod I2S2)",
 "related": [

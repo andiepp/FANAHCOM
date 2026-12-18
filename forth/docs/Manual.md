@@ -2106,7 +2106,7 @@ data output) off in `pg-enable`: `$FF00 pg-enable` is safe, `$FFFF pg-enable` dr
 | `fline!` | `( F: r-l r-r -- )` | A pair of floats into the output FIFO, clamped to −1 … +1. |
 | `.line` | `( -- )` | Show the rate, whether the codec runs, the FIFO levels, and the flags: *lost* (line in found the input FIFO full), *missing* (the D/A found the output FIFO empty), *dropped* (a patch slot write was refused). |
 | `ja-pg` | `( -- )` | Header JA to the pattern generator; the codec and the A/D stop. |
-| `ja-line` | `( -- )` | Header JA to the codec (all eight pins): only with an I2S2 plugged in, never with the AD1. |
+| `ja-line` | `( -- )` | Header JA to the codec (all eight pins): run it before plugging an I2S2 in, never with the AD1 on JA. |
 
 **Inside the words:**
 

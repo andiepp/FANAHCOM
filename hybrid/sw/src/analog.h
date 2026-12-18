@@ -3,7 +3,10 @@
 #define ANALOG_H
 #include <stdint.h>
 
-#define ANALOG_FIRMWARE  0x00020003u     /* 2.3: PmodAD1/DA2 (owner in the pg line); 2.2: the board's ID; 2.1: the Pmod I2S2 words; 2.0: release 1.0 */
+/* the hello's number and the Forth side's text (main.c: banner, version answer) both come from these two */
+#define ANALOG_FIRMWARE_MAJOR  2
+#define ANALOG_FIRMWARE_MINOR  3
+#define ANALOG_FIRMWARE  (((uint32_t)ANALOG_FIRMWARE_MAJOR << 16) | ANALOG_FIRMWARE_MINOR)     /* 2.3: PmodAD1/DA2 (owner in the pg line); 2.2: the board's ID; 2.1: the Pmod I2S2 words; 2.0: release 1.0 */
 
 /* The board the program is built for (design/pynq-z2.md): build_sw.tcl defines FANAHCOM_BOARD 1 for
  * the TUL PYNQ-Z2; without it the program is the Arty Z7-20's. The hello's last byte and the version

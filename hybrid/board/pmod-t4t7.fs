@@ -1,4 +1,4 @@
-\ T4 … T7 (design/pmod-ad1-da2.md) with pmod-free.acpatch (no A/D or D/A
+\ T4 to T7 (design/pmod-ad1-da2.md) with pmod-free.acpatch (no A/D or D/A
 \ element: Forth has both converters). Wires DA2 A -> AD1 A0, B -> A1.
 \ Keep lines short: the console takes about 80 characters a line.
 \ T4, rate: conversions in 10 s of the ms timer, 10000000 (+- 1000);

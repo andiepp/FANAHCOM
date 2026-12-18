@@ -22,7 +22,7 @@ import numpy as np
 from ._link import FanahcomError, Link, read_ide_info
 
 __all__ = ["Board", "Run", "Capture", "FanahcomError"]
-__version__ = "1.3.0"
+__version__ = "1.3.1"
 
 
 class Capture:

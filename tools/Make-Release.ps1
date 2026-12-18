@@ -20,6 +20,12 @@ $manual = Join-Path $root 'docs\Manual.pdf'
 $boot = Join-Path $root 'hybrid\build\boot'
 $bootPynq = Join-Path $root 'hybrid\build\pynq-z2\boot'
 $teensyHex = Join-Path $root 'mcu\build\teensy41-fanahcom\fanahcom.ino.hex'
+# the boot images' firmware number, for their README: from the firmware's source
+$analogH = Get-Content (Join-Path $root 'hybrid\sw\src\analog.h') -Raw
+if ($analogH -notmatch 'ANALOG_FIRMWARE_MAJOR\s+(\d+)') { throw 'no ANALOG_FIRMWARE_MAJOR in analog.h' }
+$firmware = $Matches[1]
+if ($analogH -notmatch 'ANALOG_FIRMWARE_MINOR\s+(\d+)') { throw 'no ANALOG_FIRMWARE_MINOR in analog.h' }
+$firmware += '.' + $Matches[1]
 foreach ($f in $manual, (Join-Path $boot 'BOOT.bin'), (Join-Path $boot 'fsbl.elf'),
                (Join-Path $bootPynq 'BOOT.bin'), (Join-Path $bootPynq 'fsbl.elf'), $teensyHex) {
     if (-not (Test-Path $f)) { throw "missing $f" }
@@ -69,11 +75,17 @@ https://github.com/andiepp/FANAHCOM - Dr. Andreas Eppinger - MIT licence
 }
 
 New-BoardArchive $boot 'board' "FANAHCOM-Board-$version.zip" @"
-FANAHCOM $version for the Digilent Arty Z7-20: firmware 2.2
+FANAHCOM $version for the Digilent Arty Z7-20: firmware $firmware
 
 BOOT.bin holds the FPGA design (the analog machine, two HF32 Forth cores, the hybrid link)
-and the ARM program. Line in and line out need a Digilent Pmod I2S2 on header JA (jumper JP1 in
-SLV). To write it into the board's QSPI flash:
+and the ARM program.
+
+Analog inputs and outputs down to DC: a Digilent PmodAD1 in the lower row of JA and a PmodDA2 in
+the lower row of JB. Line in and line out: a Pmod I2S2 on JA instead (its jumper JP1 in SLV). After
+every power-up run ja-line in the Forth window BEFORE plugging the I2S2 in, and never run it with
+the PmodAD1 on JA (user manual, section 10.6).
+
+To write BOOT.bin into the board's QSPI flash, with nothing plugged into JA and JB:
 
 1. Jumper JP4 on JTAG, the PROG/UART USB port connected, the board switched on.
 2. PowerShell in this folder: .\program_flash.ps1
@@ -84,13 +96,20 @@ The saved Forth sources and the startup patch in the flash are kept.
 "@
 
 New-BoardArchive $bootPynq 'board-pynq-z2' "FANAHCOM-Board-PYNQ-Z2-$version.zip" @"
-FANAHCOM $version for the TUL PYNQ-Z2: firmware 2.2
+FANAHCOM $version for the TUL PYNQ-Z2: firmware $firmware
 
 BOOT.bin holds the FPGA design (the analog machine, two HF32 Forth cores, the hybrid link)
-and the ARM program, built for the PYNQ-Z2. Line in and line out need a Digilent Pmod I2S2 on
-Pmod header JA (its jumper JP1 in SLV); leave the Raspberry Pi header free, it shares JA's pins.
-The PYNQ-Z2 has no PWM audio output, no analog inputs A6..A11 and no pins 26, 27 (user manual,
-section 2.3). To write it into the board's QSPI flash:
+and the ARM program, built for the PYNQ-Z2.
+
+Analog inputs and outputs down to DC: a Digilent PmodAD1 in the lower row of JA and a PmodDA2 in
+the lower row of JB. Line in and line out: a Pmod I2S2 on JA instead (its jumper JP1 in SLV). After
+every power-up run ja-line in the Forth window BEFORE plugging the I2S2 in, and never run it with
+the PmodAD1 on JA (user manual, section 10.6).
+
+With a module on JA leave the Raspberry Pi header free, it shares JA's pins. The PYNQ-Z2 has no PWM
+audio output, no analog inputs A6..A11 and no pins 26, 27 (user manual, section 2.3).
+
+To write BOOT.bin into the board's QSPI flash, with nothing plugged into JA and JB:
 
 1. Jumper JP1 on JTAG, the PROG/UART USB port connected, the board switched on. A Linux on the
    microSD card should be shut down before the board is switched off.

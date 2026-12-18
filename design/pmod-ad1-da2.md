@@ -404,8 +404,16 @@ scripts `hybrid/board/pmod-*.fs` with `pmod-*.acpatch`, run by HybridCheck --for
 | T9 owners, headers | with DA0 in the patch Forth's `da!` to channel 0 has no effect, DA1 plays Forth's 3000 (AD1 reads 3000); `jb-pg` stops the D/A, `ja-pg` the A/D (count stands still), `ja-ad1` / `jb-da2` restart them: PASS. Pattern channels 0 … 3 and 8 … 11 beside the converters: simulated only (T2, T3) |
 | T10 regression | BoardCheck live (16 examples), io, stream, vectors (19 files) and HybridCheck: ALL PASS |
 
+**The PYNQ-Z2 (2026-12-18, release 1.3 from its flash, the same wires and scripts):** T4
+10,000,617 and 5,000,491; T5 points 7 … 15 (1 MS/s) and 7 … 25 (500 kS/s) with worst 3 LSB, so the
+default 10 fits both boards; T6 gain 0.99961 / 0.99977, worst deviation 1.53 / 1.33 LSB; T7 10 of
+20,000 reads off by one code on channel 0, none on channel 1; T8 codes 412 … 3687, the loop at
+0.5 MU (AD0 3072); T9 as on the Arty; T10 (without the modules) ALL PASS.
+
 AD0/AD1 show no peak in the board's snapshot, as A0 … A8 and LI0/LI1 do not: the engine keeps
 peaks only for the elements it computes.
 
 **Firmware 2.3.** The version, and a third word in the board answer's `pg` line, the owner
 register, so the Forth window's board view shows the taken Pmod pins as AD1, DA2 or I2S2.
+Release 1.3's boot images still name themselves 2.2 in the Forth window (the hello says 2.3);
+since 1.3.1 both come from the same numbers in `analog.h`.
