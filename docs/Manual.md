@@ -1,22 +1,26 @@
 # User Manual
 
-FANAHCOM puts an analog computer and a digital one on a single FPGA board, the Digilent
-Arty Z7-20: an analog machine that recomputes its patch every microsecond, patched on the PC
-with the classic symbols, and beside it two 32-bit Forth cores that set it up, start its runs
-and read its results, the way the hybrid installations of the 1960s paired an analog computer
-with a digital one. This manual covers all of it: the IDE and the analog machine, the Forth
+FANAHCOM puts an analog computer and a digital one on a single board: an analog machine that
+recomputes its patch up to a million times a second, patched on the PC with the classic symbols,
+and beside it 32-bit Forth cores that set it up, start its runs and read its results, the way the
+hybrid installations of the 1960s paired an analog computer with a digital one. It runs on three
+platforms: in the FPGA of a Digilent Arty Z7-20 or a TUL PYNQ-Z2, or purely in software on a PJRC
+Teensy 4.1 (section 1.1). This manual covers all of it: the IDE and the analog machine, the Forth
 cores and their window, Python scripts, and how the parts work together.
 
-As of 2026-12-18, for FANAHCOM 1.3.1 with firmware 2.3 (Teensy 4.1: firmware 3.1).
+As of 2026-12-19, for FANAHCOM 1.3.1 with firmware 2.3 (Teensy 4.1: firmware 3.1).
 
 ![The patch editor with the harmonic oscillator](images/editor.png)
 
 ## What FANAHCOM is
 
 FANAHCOM (the H stands for *hybrid*) puts a digital computer beside an analog computer on one
-Digilent Arty Z7-20, the way the classic hybrid installations paired an analog machine with a
+board, the way the classic hybrid installations paired an analog machine with a
 digital one: the digital side sets the analog machine up, starts and stops its runs, reads its
 results and decides what to do next.
+
+The table shows the parts on the two FPGA boards, the Arty Z7-20 and the PYNQ-Z2. The Teensy 4.1
+has the same parts as programs, with one Forth core.
 
 | Part | What it is |
 |---|---|
@@ -43,24 +47,80 @@ Inside, the analog machine is digital: fixed-point arithmetic, deterministic to 
 The same patch gives exactly the same numbers in SIM and on the board, so everything except the
 analog pins can be tried on the PC alone.
 
+### The three platforms
+
+FANAHCOM supports three boards. You need **one** of them; the IDE, the patches and the Forth and
+Python windows are the same for all three.
+
+| | Arty Z7-20 | PYNQ-Z2 | Teensy 4.1 |
+|---|---|---|---|
+| FANAHCOM runs | in the FPGA (Zynq-7020) | in the FPGA (Zynq-7020) | purely in software (Cortex-M7, 600 MHz) |
+| Frame | 1 µs (2 µs for very large patches) | as the Arty | 2 … 20 µs, by the patch's size |
+| Forth cores | two, 50 MHz | two, 50 MHz | one, simulated |
+| Pmod configurations | PmodAD1 and PmodDA2, or Pmod I2S2 | PmodAD1 and PmodDA2, or Pmod I2S2 | none |
+| Described in | this whole manual | this whole manual, with the differences in section 2.3 | section 11.2 |
+
+Where this manual says *the Arty*, it means the PYNQ-Z2 as well, unless section 2.3 says
+otherwise.
+
+**The two Pmod configurations.** The Arty Z7-20 and the PYNQ-Z2 work without any module, with
+their own analog inputs and outputs. To add converters, header JA takes **either** a PmodAD1 **or**
+a Pmod I2S2, not both:
+
+| | Converters down to DC | Audio line in and out |
+|---|---|---|
+| Good for | static and slow signals, control loops, up to some 40 kHz at the output | audio; it does not pass DC |
+| Header JA | **PmodAD1** in the lower row: inputs AD0, AD1 | **Pmod I2S2** on the whole header: line in LI0, LI1, line out LO0, LO1 |
+| Header JB | **PmodDA2** in the lower row: outputs DA0, DA1 | free; a PmodDA2 in the lower row works here too |
+| To switch it on | nothing: it is on after power-up | `ja-line` in the Forth window, after every power-up and **before** the I2S2 is plugged in |
+| Described in | section 10.6 | section 10.5 |
+
+The boot image is the same for both. The PmodAD1 and the PmodDA2 are independent: either works
+without the other. Never run `ja-line` with a PmodAD1 on JA, and never switch the board on with
+an I2S2 on JA.
+
+The IDE also drives a fourth board, the Trenz Electronic **MAX1000**. It is not a platform of
+FANAHCOM: it runs FANACOM, the analog machine alone, without Forth (section 11.1).
+
 ### What you need
+
+**You do not need everything listed here**, only the items for the configuration you choose. To
+try the analog machine in SIM, the PC and the IDE are enough: no board, no module, no tool.
+
+**1. Always:** a PC with **Windows 10 or 11** (64 bit). The IDE brings its own .NET runtime.
+
+**2. One board**, with what writes FANAHCOM into its flash, once:
+
+| Platform | Board | To write the flash |
+|---|---|---|
+| Arty Z7-20 | a Digilent **Arty Z7-20** (the Arty Z7-10 has a smaller FPGA and does not work) and a micro-USB cable to its PROG/UART port (J14) | **AMD Vitis 2023.2** (free of charge; only its programming tool is used; section 2.1) |
+| PYNQ-Z2 | a TUL **PYNQ-Z2** and a micro-USB cable to its PROG/UART port | **AMD Vitis 2023.2**, as above (section 2.3) |
+| Teensy 4.1 | a PJRC **Teensy 4.1** and a micro-USB cable | the **Teensy Loader** (free of charge; section 11.2); no Vitis |
+
+**3. Modules, only if you want them**, and only for the Arty Z7-20 and the PYNQ-Z2:
+
+| Configuration | Modules |
+|---|---|
+| The board's own inputs and outputs | none |
+| Converters down to DC | a **Digilent PmodAD1** for inputs, a **Digilent PmodDA2** for outputs, or both |
+| Audio line in and out | a **Digilent Pmod I2S2**, its jumper JP1 in *SLV* |
+
+**4. Extras, only for what they are named for:**
 
 | For | You need |
 |---|---|
-| FANAHCOM | A Digilent **Arty Z7-20** (Zynq-7020; the Arty Z7-10 has a smaller FPGA and does not work) and a micro-USB cable to its PROG/UART port (J14); or a TUL **PYNQ-Z2**, with the differences in section 2.3 |
-| The IDE, SIM, the Forth and Python windows | A PC with **Windows 10 or 11** (64 bit); the IDE brings its own .NET runtime |
-| Writing the boot image into the board's flash, once | **AMD Vitis 2023.2** (free of charge; only its programming tool is used) |
 | Python scripts | **Python 3.9 or later with numpy** (matplotlib for the examples' plots) |
-| The analog outputs | An oscilloscope (with XY mode for phase portraits) and four RC low-pass filters, a resistor and a capacitor each (section 10.2) |
-| Line in and line out | A **Digilent Pmod I2S2** on header JA, its jumper JP1 in *SLV* (section 10.5) |
-| DC-coupled A/D and D/A | A **Digilent PmodAD1** in the lower row of header JA and a **Digilent PmodDA2** in the lower row of JB (section 10.6) |
-| The entry board, without Forth | A Trenz Electronic **MAX1000** running FANACOM, and the Intel Quartus Prime Lite programmer (section 11.1) |
-| The microcontroller board, one Forth core | A PJRC **Teensy 4.1** and the Teensy Loader (section 11.2) |
+| Looking at the scope outputs outside the PC | an oscilloscope (with XY mode for phase portraits) and an RC low-pass filter, a resistor and a capacitor, for each output used (section 10.2; on the Teensy 4.1 two in a row, section 11.2) |
 
-The release on GitHub has five files: the board archives (`FANAHCOM-Board-…zip` for the
-Arty Z7-20 and `FANAHCOM-Board-PYNQ-Z2-…zip` for the PYNQ-Z2, each the boot image and the
-script that writes it; `FANAHCOM-Board-Teensy41-…zip` for the Teensy 4.1, its firmware), the IDE (`FANAHCOM-IDE-…-win-x64.zip`, with the Python
-package, the examples and this manual) and this manual as a PDF.
+For example, control experiments on a PYNQ-Z2 with real voltages take the PC, the PYNQ-Z2 with its
+cable, Vitis 2023.2, a PmodAD1 and a PmodDA2: no I2S2, no Arty, no Teensy. FANAHCOM on a Teensy
+takes the PC, the Teensy with its cable and the Teensy Loader.
+
+The release on GitHub has five files. Take the IDE (`FANAHCOM-IDE-…-win-x64.zip`, with the Python
+package, the examples and this manual) and the archive for **your** board:
+`FANAHCOM-Board-…zip` for the Arty Z7-20 or `FANAHCOM-Board-PYNQ-Z2-…zip` for the PYNQ-Z2, each
+with the boot image and the script that writes it, or `FANAHCOM-Board-Teensy41-…zip` for the
+Teensy 4.1, with its firmware. The fifth file is this manual as a PDF.
 
 ### About this manual
 
@@ -79,6 +139,10 @@ is written **COMx**: its number differs from PC to PC, and the Windows Device Ma
 under *Ports*.
 
 ## Putting FANAHCOM onto the board
+
+This chapter is for the two FPGA boards: sections 2.1 and 2.2 describe the Arty Z7-20, section 2.3
+what differs on the PYNQ-Z2. The Teensy 4.1 is loaded as section 11.2 says; sections 2.4 and 2.5,
+the IDE, are for all three.
 
 The board starts FANAHCOM from its QSPI flash. The boot image `BOOT.bin` holds the FPGA design
 (the analog machine, the two Forth cores, the hybrid link) and the ARM program; it is written
@@ -553,7 +617,11 @@ patch, and its symbol appears in the patch editor where there is room.
 
 ## The board's inputs and outputs
 
-The Arty Z7-20's analog inputs, its shield pins IO0 … IO7, its switches, buttons and LEDs, the
+This chapter is for the Arty Z7-20 and, with the differences in section 2.3, the PYNQ-Z2; the
+Teensy 4.1's pins are in section 11.2. No module is needed for the analog inputs and the scope
+outputs; header JA takes either a Pmod I2S2 (section 10.5) or a PmodAD1 (section 10.6).
+
+The analog inputs, the shield pins IO0 … IO7, the switches, buttons and LEDs, the
 PmodAD1 in the lower row of header JA and the PmodDA2 in the lower row of JB belong to the analog
 machine after power-up. The Forth cores can take
 the LEDs and pins from it (chapter 22); everything here describes the machine's own use.
@@ -701,17 +769,17 @@ them at power-up (chapter 2).
 **Machine → Clear the board's startup patch** removes it, with its names; the board then waits
 in IC with nothing loaded.
 
-## Other boards: MAX1000 and Teensy 4.1
+## The MAX1000 and the Teensy 4.1
 
-FANAHCOM is made for the Arty Z7-20 (and the PYNQ-Z2). The IDE also drives two smaller boards: a
-Trenz Electronic MAX1000 running FANACOM, the analog machine alone (section 11.1), and a PJRC
-Teensy 4.1 running FANAHCOM's microcontroller firmware, the analog machine with one Forth core
-(section 11.2).
+Two boards smaller than the Arty Z7-20 and the PYNQ-Z2. The PJRC **Teensy 4.1** is FANAHCOM's third
+platform: the analog machine and one Forth core, purely in software (section 11.2). The Trenz
+Electronic **MAX1000** is not a platform of FANAHCOM, but the IDE drives it too: it runs FANACOM,
+the analog machine alone (section 11.1).
 
 ### The MAX1000 entry board
 
-FANAHCOM itself is for the Arty Z7-20; the IDE also drives a Trenz Electronic MAX1000 that
-runs FANACOM (its own release), without Forth, digital inputs or line in and out. The
+The IDE also drives a Trenz Electronic MAX1000 that
+runs FANACOM (its own release, not FANAHCOM), without Forth, digital inputs or line in and out. The
 MAX1000 runs FANACOM without a processor: its FPGA holds a serial engine
 that works through the patch one element after the other, with the same
 numbers as the Arty (bit for bit) and the same serial protocol. SIM computes
@@ -3551,7 +3619,7 @@ In the **Forth cores**:
 
 | Property | Value |
 |---|---|
-| Board | Digilent Arty Z7-20 (Zynq-7020); the MAX1000 and the Teensy 4.1 in chapter 11 |
+| Platforms | Digilent Arty Z7-20 and TUL PYNQ-Z2 (both Zynq-7020), the values below; PJRC Teensy 4.1 (in software, section 11.2) |
 | **Analog machine** | |
 | Engine clock | 200 MHz (MAX1000: 100 MHz) |
 | Frame | 1 µs (1 MHz), 2 µs for very large patches, exact to the crystal |
@@ -3567,8 +3635,8 @@ In the **Forth cores**:
 | Analog outputs | 4, sigma-delta at 25 MHz, 0 … 3.3 V for ±1.25 MU |
 | Link | USB serial, 4,000,000 baud |
 | Startup patch | in the QSPI flash, up to 1 MB, CRC-checked, with its names |
-| Line in, line out | Pmod I2S2 on JA: 2 + 2 channels, 24 bit, 48.828 or 97.656 kHz, ±1 MU ≈ 2 V peak |
-| A/D, D/A (DC-coupled) | PmodAD1 on JA7 … JA12, PmodDA2 on JB7 … JB12: 2 + 2 channels, 12 bit, 0 … 3.3 V, 1 MS/s (A/D also 500 kS/s), D/A settling about 8 µs |
+| Line in, line out | with a Pmod I2S2 on JA (instead of the PmodAD1): 2 + 2 channels, 24 bit, 48.828 or 97.656 kHz, ±1 MU ≈ 2 V peak |
+| A/D, D/A (DC-coupled) | with a PmodAD1 on JA7 … JA12 and a PmodDA2 on JB7 … JB12: 2 + 2 channels, 12 bit, 0 … 3.3 V, 1 MS/s (A/D also 500 kS/s), D/A settling about 8 µs |
 | **Forth cores** | |
 | Cores | 2 × HF32, 32-bit stack machines, 50 MHz, one instruction per clock |
 | Memory | 128 KB a core (about 92 KB free), 4 KB shared |
@@ -3583,19 +3651,19 @@ In the **Forth cores**:
 
 | | Version |
 |---|---|
-| FANAHCOM | 1.2 (1.1: without the PYNQ-Z2's boot image and the Teensy 4.1; 1.0: without line in and line out) |
+| FANAHCOM | 1.3.1 (1.2: without the PmodAD1 and PmodDA2; 1.1: without the PYNQ-Z2's boot image and the Teensy 4.1; 1.0: without line in and line out) |
 | Firmware (ARM program) | 2.3, continuing FANACOM's numbering; the hello says wrapper 3.5, firmware 2.3 and the board (2.2: without the PmodAD1 and PmodDA2; 2.1: without the board, read as an Arty Z7-20; 2.0: without line in and line out) |
-| IDE | 1.2 |
-| Python package `fanahcom` | 1.2.0 |
+| IDE | 1.3.1 |
+| Python package `fanahcom` | 1.3.1 |
 | Analog machine | FANACOM 1.3.1 (Arty Z7-20), with the hybrid link; the MAX1000's accelerometer from FANACOM 1.4 |
 | Teensy 4.1 firmware | 3.1: the analog machine in software, one Forth core, the stream and the board's LED; the hello says wrapper 2.2, firmware 3.1 |
 | Forth | ZYNQ-DualCore-FORTH32 4.2.1, with the machine's words |
 
 Limits of this version:
 
-- FANAHCOM is for the Arty Z7-20. The IDE still drives a MAX1000 entry board that
-  runs FANACOM, without Forth and digital inputs, and a Teensy 4.1 with one Forth core,
-  without line in and line out, switches and buttons (chapter 11).
+- The Teensy 4.1 has one Forth core and no Pmod modules, switches or buttons (section 11.2). The
+  MAX1000, which the IDE also drives, runs FANACOM, without Forth and digital inputs (section 11.1).
+- Header JA takes the PmodAD1 or the Pmod I2S2, not both at a time (section 1.1).
 - A script's fast loop suits digital inputs and digital potentiometers (one word
   each); any other setting gives the board the whole panel again, a few times a
   second at most.
