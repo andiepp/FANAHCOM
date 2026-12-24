@@ -282,5 +282,10 @@ Found on the way:
   password; the watchdog would restart the board again and again. The firmware starts the radio with it and joins with the
   driver's own call, which returns at once.
 
+Release 1.4 has the same firmware 4.3, built with `-Clean` and without this PC's folder names in it. On that file: `vectors`
+(19 files), `machine`, `live`, `io`, `patch`, HybridCheck and the Python package's board tests pass over USB; `starts`
+(14 x 1,000, no late frame), `machine`, `live`, `io`, `patch`, HybridCheck, the Forth terminal script, the sharing rules
+and the Python tests over WiFi. The Python tests now follow the board's frame time (10 µs here, not the Arty's 1 µs).
+
 Open: a wrong password and an open network; a router that goes away and returns; a weak signal; a PC that vanishes
 without closing its connection.

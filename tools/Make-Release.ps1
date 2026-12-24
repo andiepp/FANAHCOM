@@ -6,10 +6,12 @@
 #                                       program_flash.ps1, README.txt
 #   FANAHCOM-Board-PYNQ-Z2-<version>.zip  the same for the TUL PYNQ-Z2 (design/pynq-z2.md)
 #   FANAHCOM-Board-Teensy41-<version>.zip  fanahcom.hex for the PJRC Teensy 4.1 (design/mcu-port.md), README.txt
+#   FANAHCOM-Board-Pico2W-<version>.zip    fanahcom.uf2 for the Raspberry Pi Pico 2 W (design/pico2w-results.md), README.txt,
+#                                       THIRD-PARTY.txt
 #   FANAHCOM-Manual-<version>.pdf
 # Usage (from the FANAHCOM folder): .\tools\Make-Release.ps1
 # Needs both boot images (hybrid/sw/build_boot.ps1, and with -Board pynq-z2), the Teensy's firmware
-# (mcu/teensy41/build.ps1) and the manual (tools/Build-Manual.py).
+# (mcu/teensy41/build.ps1), the Pico 2 W's (mcu/pico2w/build.ps1) and the manual (tools/Build-Manual.py).
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $proj = Join-Path $root 'analog\ide\AnalogComputer.Ide\AnalogComputer.Ide.csproj'
@@ -20,6 +22,9 @@ $manual = Join-Path $root 'docs\Manual.pdf'
 $boot = Join-Path $root 'hybrid\build\boot'
 $bootPynq = Join-Path $root 'hybrid\build\pynq-z2\boot'
 $teensyHex = Join-Path $root 'mcu\build\teensy41-fanahcom\fanahcom.ino.hex'
+$pico = Join-Path $root 'mcu\build\pico2w-fanahcom'
+if ((Get-Content (Join-Path $root 'mcu\pico2w\fanahcom\fanahcom.h') -Raw) -notmatch 'FIRMWARE_VERSION "([\d.]+)"') { throw 'no FIRMWARE_VERSION in fanahcom.h' }
+$picoFirmware = $Matches[1]
 # the boot images' firmware number, for their README: from the firmware's source
 $analogH = Get-Content (Join-Path $root 'hybrid\sw\src\analog.h') -Raw
 if ($analogH -notmatch 'ANALOG_FIRMWARE_MAJOR\s+(\d+)') { throw 'no ANALOG_FIRMWARE_MAJOR in analog.h' }
@@ -27,7 +32,8 @@ $firmware = $Matches[1]
 if ($analogH -notmatch 'ANALOG_FIRMWARE_MINOR\s+(\d+)') { throw 'no ANALOG_FIRMWARE_MINOR in analog.h' }
 $firmware += '.' + $Matches[1]
 foreach ($f in $manual, (Join-Path $boot 'BOOT.bin'), (Join-Path $boot 'fsbl.elf'),
-               (Join-Path $bootPynq 'BOOT.bin'), (Join-Path $bootPynq 'fsbl.elf'), $teensyHex) {
+               (Join-Path $bootPynq 'BOOT.bin'), (Join-Path $bootPynq 'fsbl.elf'), $teensyHex,
+               (Join-Path $pico 'fanahcom.ino.uf2'), (Join-Path $pico 'THIRD-PARTY.txt')) {
     if (-not (Test-Path $f)) { throw "missing $f" }
 }
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
@@ -49,7 +55,8 @@ FANAHCOM $version, the FPGA hybrid computer: the IDE for Windows 10/11 (64 bit)
 Start FANAHCOM.exe; it needs no installation. F1 opens the manual (FANAHCOM-Manual.pdf),
 in the IDE and in its Forth window. The board needs FANAHCOM in its flash
 (FANAHCOM-Board-$version.zip for the Arty Z7-20, FANAHCOM-Board-PYNQ-Z2-$version.zip for the
-PYNQ-Z2, FANAHCOM-Board-Teensy41-$version.zip for the Teensy 4.1).
+PYNQ-Z2, FANAHCOM-Board-Teensy41-$version.zip for the Teensy 4.1, FANAHCOM-Board-Pico2W-$version.zip
+for the Raspberry Pi Pico 2 W).
 
 python\fanahcom  the Python package; the IDE's Python window uses it from here. For scripts
                  outside the IDE: put this python folder on PYTHONPATH (needs numpy).
@@ -143,6 +150,33 @@ fanahcom.hex SHA-256: $hash
 https://github.com/andiepp/FANAHCOM - Dr. Andreas Eppinger - MIT licence
 "@ | Set-Content -Encoding utf8 (Join-Path $dir 'README.txt')
 Compress-Archive -Path (Join-Path $dir '*') -DestinationPath (Join-Path $out "FANAHCOM-Board-Teensy41-$version.zip")
+
+# the Pico 2 W: its firmware, copied onto the board as onto a USB stick
+$dir = New-Item -ItemType Directory (Join-Path $out 'board-pico2w')
+Copy-Item (Join-Path $pico 'fanahcom.ino.uf2') (Join-Path $dir 'fanahcom.uf2')
+Copy-Item (Join-Path $pico 'THIRD-PARTY.txt') $dir
+$hash = (Get-FileHash (Join-Path $dir 'fanahcom.uf2') -Algorithm SHA256).Hash
+@"
+FANAHCOM $version for the Raspberry Pi Pico 2 W: firmware $picoFirmware
+
+fanahcom.uf2 holds the analog machine in software, one HF32 Forth core, the USB link and the
+WiFi link (user manual, chapter 28). To load it:
+
+1. Unplug the Pico.
+2. Hold its button BOOTSEL down, plug the USB cable in, let the button go: a drive named RP2350
+   appears.
+3. Copy fanahcom.uf2 onto that drive. The board restarts and runs FANAHCOM.
+
+In the IDE: Machine -> Board on its serial port. For WiFi: Machine -> Pico 2 W by WiFi ...
+
+A stored WiFi network, startup patch and Forth source stay in the flash. No pin may get more than
+3.3 V or a negative voltage; the scope outputs need a filter of 1 kOhm and 100 nF each.
+THIRD-PARTY.txt has the licences of the libraries in the firmware.
+
+fanahcom.uf2 SHA-256: $hash
+https://github.com/andiepp/FANAHCOM - Dr. Andreas Eppinger - MIT licence
+"@ | Set-Content -Encoding utf8 (Join-Path $dir 'README.txt')
+Compress-Archive -Path (Join-Path $dir '*') -DestinationPath (Join-Path $out "FANAHCOM-Board-Pico2W-$version.zip")
 
 Copy-Item $manual (Join-Path $out "FANAHCOM-Manual-$version.pdf")
 Get-ChildItem $out -File | Format-Table Name, Length

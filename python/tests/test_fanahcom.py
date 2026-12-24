@@ -33,6 +33,7 @@ class Machine:
     """The tests of one machine; the classes below give it the SIM or the board."""
 
     board = None
+    frames = (1e-6,)              # the SIM and the FPGA boards
 
     def setUp(self):
         self.b = type(self).board
@@ -40,7 +41,7 @@ class Machine:
 
     def test_names_and_info(self):
         self.assertEqual(self.b.names, ["D0", "I1", "P1", "R1"])
-        self.assertEqual(self.b.frame_time, 1e-6)
+        self.assertIn(self.b.frame_time, self.frames)
         self.assertEqual(self.b.mode, "ic")
         self.assertAlmostEqual(self.b.d["D0"], 0.1)
 
@@ -75,7 +76,7 @@ class Machine:
         c = r.capture
         self.assertEqual(sorted(c.keys()), ["D0", "I1"])
         self.assertEqual(len(c.t), len(c["I1"]))
-        self.assertGreater(len(c.t), 1000)
+        self.assertGreater(len(c.t), min(1000, 0.9 * 0.002 / self.b.frame_time))
         self.assertAlmostEqual(c["I1"][-1], r["I1"], delta=1e-3)
         self.assertTrue(np.all(np.diff(c["I1"]) <= 0))
         self.assertTrue(np.allclose(c["D0"], 0.25, atol=1e-6))
@@ -134,6 +135,8 @@ class TestBoard(Machine, unittest.TestCase):
     def setUpClass(cls):
         cls.board = Board.connect(port=PORT, exe=EXE)
         assert cls.board.hybrid, "not a FANAHCOM board"
+        if any(n in cls.board.machine.upper() for n in ("PICO", "TEENSY")):
+            cls.frames = (2e-6, 5e-6, 1e-5, 2e-5, 5e-5, 1e-4)      # software boards: chosen from the patch's size
 
     @classmethod
     def tearDownClass(cls):
@@ -151,9 +154,10 @@ class TestBoard(Machine, unittest.TestCase):
                     runs.append(m.single(ic=0.001, op=0.002))
                 board, model = runs
                 self.assertAlmostEqual(board["I1"], model["I1"], delta=1e-6, msg=f"P1 {p1}, D0 {d0}")
-                n = min(len(board.capture.t), len(model.capture.t))
-                self.assertGreater(n, 1000)
-                self.assertLess(np.max(np.abs(board.capture["I1"][:n] - model.capture["I1"][:n])), 2e-3)
+                t = board.capture.t         # a software board's frame is longer than the SIM's: compared by time
+                self.assertGreater(len(t), min(1000, 0.9 * 0.002 / self.b.frame_time))
+                at = np.interp(t, model.capture.t, model.capture["I1"])
+                self.assertLess(np.max(np.abs(board.capture["I1"] - at)), 2e-3)
 
 
 if __name__ == "__main__":

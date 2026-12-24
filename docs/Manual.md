@@ -8,8 +8,8 @@ platforms: in the FPGA of a Digilent Arty Z7-20 or a TUL PYNQ-Z2, or purely in s
 Teensy 4.1 or a Raspberry Pi Pico 2 W (section 1.1). This manual covers all of it: the IDE and the analog machine, the Forth
 cores and their window, Python scripts, and how the parts work together.
 
-As of 2026-12-24, for FANAHCOM 1.3.1 with firmware 2.3 (Teensy 4.1: firmware 3.1; Pico 2 W, newer than
-release 1.3.1: firmware 4.3).
+As of 2026-12-24, for FANAHCOM 1.4 with firmware 2.3 (Teensy 4.1: firmware 3.1; Pico 2 W:
+firmware 4.3).
 
 ![The patch editor with the harmonic oscillator](images/editor.png)
 
@@ -119,11 +119,12 @@ For example, control experiments on a PYNQ-Z2 with real voltages take the PC, th
 cable, Vitis 2023.2, a PmodAD1 and a PmodDA2: no I2S2, no Arty, no Teensy. FANAHCOM on a Teensy
 takes the PC, the Teensy with its cable and the Teensy Loader.
 
-The release on GitHub has five files. Take the IDE (`FANAHCOM-IDE-…-win-x64.zip`, with the Python
+The release on GitHub has six files. Take the IDE (`FANAHCOM-IDE-…-win-x64.zip`, with the Python
 package, the examples and this manual) and the archive for **your** board:
 `FANAHCOM-Board-…zip` for the Arty Z7-20 or `FANAHCOM-Board-PYNQ-Z2-…zip` for the PYNQ-Z2, each
 with the boot image and the script that writes it, or `FANAHCOM-Board-Teensy41-…zip` for the
-Teensy 4.1, with its firmware. The fifth file is this manual as a PDF.
+Teensy 4.1 or `FANAHCOM-Board-Pico2W-…zip` for the Pico 2 W, each with its firmware. The sixth file is
+this manual as a PDF.
 
 ### About this manual
 
@@ -3657,13 +3658,13 @@ In the **Forth cores**:
 
 | | Version |
 |---|---|
-| FANAHCOM | 1.3.1 (1.2: without the PmodAD1 and PmodDA2; 1.1: without the PYNQ-Z2's boot image and the Teensy 4.1; 1.0: without line in and line out) |
+| FANAHCOM | 1.4 (1.3.1: without the Pico 2 W; 1.2: without the PmodAD1 and PmodDA2; 1.1: without the PYNQ-Z2's boot image and the Teensy 4.1; 1.0: without line in and line out) |
 | Firmware (ARM program) | 2.3, continuing FANACOM's numbering; the hello says wrapper 3.5, firmware 2.3 and the board (2.2: without the PmodAD1 and PmodDA2; 2.1: without the board, read as an Arty Z7-20; 2.0: without line in and line out) |
-| IDE | 1.3.1 |
-| Python package `fanahcom` | 1.3.1 |
+| IDE | 1.4.0 |
+| Python package `fanahcom` | 1.4.0 |
 | Analog machine | FANACOM 1.3.1 (Arty Z7-20), with the hybrid link; the MAX1000's accelerometer from FANACOM 1.4 |
 | Teensy 4.1 firmware | 3.1: the analog machine in software, one Forth core, the stream and the board's LED; the hello says wrapper 2.2, firmware 3.1 |
-| Pico 2 W firmware | 4.3 (newer than release 1.3.1): the analog machine in software, one Forth core, WiFi; the hello says wrapper 2.1, firmware 4.3 |
+| Pico 2 W firmware | 4.3: the analog machine in software, one Forth core, WiFi; the hello says wrapper 2.1, firmware 4.3 |
 | Forth | ZYNQ-DualCore-FORTH32 4.2.1, with the machine's words |
 
 Limits of this version:
@@ -3722,8 +3723,7 @@ the full analog machine and one Forth core purely in software, and that the IDE 
 **WiFi**. This chapter has everything that differs from the other boards; the rest of the manual
 applies as it does to the Teensy 4.1.
 
-The Pico 2 W is newer than release 1.3.1: until the next release, its firmware and an IDE that knows
-it are built from the sources (section 28.2).
+It needs release 1.4 or later, of the firmware and of the IDE.
 
 ### The board at a glance
 
@@ -3755,26 +3755,26 @@ needs its two pin headers, sold with it as *Pico 2 WH* or to be soldered.
 
 ### Loading the firmware
 
-The firmware is one file, `fanahcom.ino.uf2`. The Pico needs no programming tool: it shows up as a USB
+The firmware is one file, `fanahcom.uf2`, from the release's Pico archive. The Pico needs no programming tool: it shows up as a USB
 drive, and the file is copied onto it.
 
 1. Unplug the Pico.
 2. Hold its button **BOOTSEL** down, plug the USB cable in, then let the button go. A drive named
    **RP2350** appears in the Windows Explorer.
-3. Copy `fanahcom.ino.uf2` onto that drive. The drive disappears after a few seconds: the board has
+3. Copy `fanahcom.uf2` onto that drive. The drive disappears after a few seconds: the board has
    restarted and runs FANAHCOM.
 
 A newer version is loaded the same way. The stored WiFi network, the startup patch and the saved Forth
 source stay in the flash.
 
-**Building the file.** It needs arduino-cli with the board package *Raspberry Pi Pico/RP2040/RP2350*
+**Building the file yourself.** It needs arduino-cli with the board package *Raspberry Pi Pico/RP2040/RP2350*
 by Earle F. Philhower (6.5.0), and Python 3 for the Forth kernel. In the repository's folder:
 
 ```
 powershell -File mcu/pico2w/build.ps1 -Cli <arduino-cli.exe>
 ```
 
-The file is then in `mcu/build/pico2w-fanahcom`. With `-Drive X:`, the letter of the drive RP2350, the
+The file is then `mcu/build/pico2w-fanahcom/fanahcom.ino.uf2`. With `-Drive X:`, the letter of the drive RP2350, the
 script copies it onto the board as well. Chapter 27 lists how the IDE is built.
 
 ### Connecting by USB
@@ -3897,7 +3897,7 @@ If the firmware ever stops for 4 seconds, a watchdog restarts the board; connect
 |---|---|
 | No drive RP2350 appears | BOOTSEL was not held down while the cable was plugged in, or the cable has no data lines. |
 | No serial port after loading | Unplug the board and plug it in again without BOOTSEL. |
-| The IDE has no *Pico 2 W by WiFi …* | It is release 1.3.1 or older (section 28.2). |
+| The IDE has no *Pico 2 W by WiFi …* | It is older than release 1.4. |
 | The scope outputs show a square wave | The filter is missing (section 28.5). |
 | No signal at an output | Count the pins again: GP2 is physical pin 4, not 2. The scope channel must be on in the IDE. |
 | A trace with a thick, rough line | The capacitor is too small: 100 nF instead of 10 nF. |

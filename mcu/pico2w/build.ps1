@@ -3,12 +3,14 @@
 # Forth kernel (forth/tools/hf32.py, the Arty's image, kept in the flash), then the firmware with arduino-cli
 # and the arduino-pico package (rp2040:rp2040), 150 MHz, -O2, then checks that nothing core 1 runs is in flash.
 #
-#   powershell -File mcu/pico2w/build.ps1 -Cli <arduino-cli.exe> [-Drive <X:>]
+#   powershell -File mcu/pico2w/build.ps1 -Cli <arduino-cli.exe> [-Drive <X:>] [-Clean]
 #
 # -Drive: the board's USB drive while it is in BOOTSEL mode.
+# -Clean: without arduino-cli's cache of compiled files (for a release).
 param(
     [Parameter(Mandatory = $true)][string]$Cli,
     [string]$Drive = "",
+    [switch]$Clean,
     [string]$Fqbn = "rp2040:rp2040:rpipico2w:opt=Optimize2,freq=150"
 )
 $ErrorActionPreference = "Stop"
@@ -32,8 +34,13 @@ if ($LASTEXITCODE -ne 0) { throw "kernel build failed" }
 Copy-Item -Force (Join-Path $forth "forth_image.h") $src
 
 $out = Join-Path $mcu "build\pico2w-fanahcom"
+# The package's sources name themselves in their error texts: without the folders of this PC, in either spelling.
+$package = (Get-ChildItem (Join-Path $env:LOCALAPPDATA "Arduino15\packages\rp2040\hardware\rp2040") -Directory | Select-Object -Last 1).FullName
+$maps = "-fmacro-prefix-map=$package=arduino-pico -fmacro-prefix-map=$($package -replace '\\', '/')=arduino-pico"
+$fresh = @(if ($Clean) { "--clean" })
 $ErrorActionPreference = "Continue"                                                 # arduino-cli reports on stderr
-& $Cli compile --fqbn $Fqbn --output-dir $out (Join-Path $here "fanahcom")
+& $Cli compile @fresh --fqbn $Fqbn --build-property "compiler.c.extra_flags=$maps" --build-property "compiler.cpp.extra_flags=$maps" `
+    --output-dir $out (Join-Path $here "fanahcom")
 if ($LASTEXITCODE -ne 0) { throw "compile failed" }
 
 # Core 1 must stay out of the flash (0x10000000 on): its sine table, and every function its loop reaches. The compiler
@@ -65,4 +72,16 @@ while ($todo.Count) {
     }
 }
 "core 1 reaches $($seen.Count) functions, all in RAM: $(($seen.Keys | Sort-Object) -join ', ')"
+$text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Join-Path $out "fanahcom.ino.bin")))
+if ($text -match '[A-Za-z]:[\\/]+Users[\\/]') { throw "the firmware names a folder of this PC: build with -Clean" }
+
+# the licences of what the firmware contains besides FANAHCOM, for the release archive
+$notice = "fanahcom.uf2 contains, besides FANAHCOM (MIT licence, source at https://github.com/andiepp/FANAHCOM), the parts below.`r`n" +
+    "Their sources: https://github.com/earlephilhower/arduino-pico, version $(Split-Path $package -Leaf).`r`n"
+foreach ($l in @(("arduino-pico, the Arduino core and its libraries (LGPL 2.1)", "LICENSE"), ("Raspberry Pi Pico SDK", "pico-sdk\LICENSE.TXT"),
+                 ("cyw43-driver, the WiFi driver", "pico-sdk\lib\cyw43-driver\LICENSE.RP"), ("lwIP", "pico-sdk\lib\lwip\COPYING"),
+                 ("TinyUSB", "pico-sdk\lib\tinyusb\LICENSE"))) {
+    $notice += "`r`n`r`n======== $($l[0]) ========`r`n`r`n" + ((Get-Content (Join-Path $package $l[1]) -Raw -Encoding UTF8) -replace "`r?`n", "`r`n")
+}
+[IO.File]::WriteAllText((Join-Path $out "THIRD-PARTY.txt"), $notice)
 if ($Drive) { Copy-Item (Join-Path $out "fanahcom.ino.uf2") ($Drive.TrimEnd('\') + '\') }
