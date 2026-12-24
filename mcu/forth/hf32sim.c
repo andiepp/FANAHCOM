@@ -758,3 +758,128 @@ void hf32_step(hf32_t *m)
     m->t = v;
     m->ft = fv;
 }
+
+/* The common instructions with the state in local variables; whatever touches the float stack or the I/O space, and
+   the rare operations, go to hf32_step. (Little-endian processors: the PC, the Teensy, the Pico.) */
+#define F_BITS 0x00007FC0u                           /* the float operation, its stack and the store of FT */
+
+static inline uint32_t ld32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
+static inline void st32(uint8_t *p, uint32_t v) { memcpy(p, &v, 4); }
+
+uint32_t hf32_run(hf32_t *m, uint32_t count)
+{
+    uint8_t *const mem = m->mem;
+    uint32_t *const ds = m->ds, *const rs = m->rs;
+    uint32_t pc = m->pc, t = m->t, dsp = m->dsp, rsp = m->rsp, k = 0, synced = 0;
+
+    while (k < count) {
+        uint32_t insn = ld32(mem + ((pc << 2) & (HF32_RAM_BYTES - 4))), pc1 = (pc + 1) & 0x7FFF, v;
+        if (insn & 0x80000000u) {                    /* a literal */
+            dsp = (dsp + 1) & 31;
+            ds[dsp] = t;
+            t = insn & 0x7FFFFFFF;
+            pc = pc1;
+            k++;
+            continue;
+        }
+        uint32_t kind = insn >> 29;
+        if (kind == 0) {
+            pc = insn & 0x7FFF;
+            k++;
+            continue;
+        }
+        if (kind == 1) {
+            pc = t == 0 ? insn & 0x7FFF : pc1;
+            t = ds[dsp];
+            dsp = (dsp - 1) & 31;
+            k++;
+            continue;
+        }
+        if (kind == 2) {
+            rsp = (rsp + 1) & 31;
+            rs[rsp] = pc1 << 2;
+            pc = insn & 0x7FFF;
+            k++;
+            continue;
+        }
+        if ((insn & F_BITS) || ((insn & 0x00100000u) && (t & HF32_IO_BASE)))
+            goto slow;
+        uint32_t n = ds[dsp], r = rs[rsp];
+        switch ((insn >> 22) & 63) {
+        case 0:  v = t; break;
+        case 1:  v = n; break;
+        case 2:  v = n + t; break;
+        case 3:  v = n & t; break;
+        case 4:  v = n | t; break;
+        case 5:  v = n ^ t; break;
+        case 6:  v = ~t; break;
+        case 7:  v = n == t ? M32 : 0; break;
+        case 8:  v = (int32_t)n < (int32_t)t ? M32 : 0; break;
+        case 9:  v = n < t ? M32 : 0; break;
+        case 10: v = t > 31 ? 0 : n >> t; break;
+        case 11: v = t > 31 ? 0 : n << t; break;
+        case 12: v = r; break;
+        case 13:
+            if (t & HF32_IO_BASE)
+                goto slow;
+            v = ld32(mem + (t & (HF32_RAM_BYTES - 4)));
+            break;
+        case 14:
+            if (t & HF32_IO_BASE)
+                goto slow;
+            v = mem[t & (HF32_RAM_BYTES - 1)];
+            break;
+        case 15: v = dsp; break;
+        case 16: v = n - t; break;
+        case 17: v = t + 1; break;
+        case 18: v = t - 1; break;
+        case 19: v = t == 0 ? M32 : 0; break;
+        case 20: v = (t & 0x80000000u) ? M32 : 0; break;
+        case 21: v = n * t; break;
+        case 22: v = (t >> 1) | (t & 0x80000000u); break;
+        case 23: v = 0u - t; break;
+        case 24: v = (uint32_t)(((uint64_t)n * t) >> 32); break;
+        case 25: v = t > 31 ? ((n >> 31) ? M32 : 0) : (uint32_t)((int32_t)n >> t); break;
+        default: goto slow;
+        }
+        if (insn & 0x00100000u) {
+            if (insn & 0x00080000u)
+                mem[t & (HF32_RAM_BYTES - 1)] = (uint8_t)n;
+            else
+                st32(mem + (t & (HF32_RAM_BYTES - 4)), n);
+        }
+        int32_t dd = (int32_t)(insn << 15) >> 30, rd = (int32_t)(insn << 13) >> 30;    /* two bits, signed: DELTAS */
+        dsp = (dsp + (uint32_t)dd) & 31;
+        rsp = (rsp + (uint32_t)rd) & 31;
+        if ((insn & 0x00200000u) || dd == 1)
+            ds[dsp] = t;
+        if (rd == 1)
+            rs[rsp] = t;
+        pc = (insn & 0x10000000u) ? (r >> 2) & 0x7FFF : pc1;
+        t = v;
+        k++;
+        continue;
+
+    slow:
+        m->pc = pc; m->t = t; m->dsp = dsp; m->rsp = rsp;
+        m->steps += k - synced;
+#ifndef HF32_MS_NOW
+        m->ms_count += k - synced;
+        m->ms += m->ms_count / 100;
+        m->ms_count %= 100;
+#endif
+        hf32_step(m);
+        synced = ++k;
+        if (t & HF32_IO_BASE)
+            return k;
+        pc = m->pc; t = m->t; dsp = m->dsp; rsp = m->rsp;
+    }
+    m->pc = pc; m->t = t; m->dsp = dsp; m->rsp = rsp;
+    m->steps += k - synced;
+#ifndef HF32_MS_NOW
+    m->ms_count += k - synced;
+    m->ms += m->ms_count / 100;
+    m->ms_count %= 100;
+#endif
+    return k;
+}

@@ -48,3 +48,5 @@ mcu/pico2w/fanahcom/src/*
 !mcu/pico2w/fanahcom/src/ram_code.h
 !mcu/pico2w/fanahcom/src/engine_ram.c
 !mcu/pico2w/fanahcom/src/machine_ram.c
+!mcu/pico2w/fanahcom/src/hf32_config.h
+!mcu/pico2w/fanahcom/src/hf32_ram.c

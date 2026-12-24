@@ -1,4 +1,6 @@
 /* The C engine (mcu/engine/engine.c, copied as engine_c.h) with its frame code and sine table in RAM. */
+/* O3: 1 to 4 % faster frames than the sketch's O2, but no loop may become a call of memset or memcpy (flash) */
+#pragma GCC optimize("O3", "no-tree-loop-distribute-patterns")
 #include "engine.h"
 #include <string.h>
 #include "ram_code.h"
@@ -16,4 +18,5 @@ static void pass_ic(ac_engine_t *e) RAM("ac_ic");
 static void pass_algebraic(ac_engine_t *e) RAM("ac_alg");
 static void pass_semi_implicit(ac_engine_t *e) RAM("ac_op");
 #define memset ram_memset
+#define memcpy ram_memcpy
 #include "engine_c.h"

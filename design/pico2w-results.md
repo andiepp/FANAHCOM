@@ -1,7 +1,7 @@
-# FANAHCOM on the Raspberry Pi Pico 2 W: results of steps 1 and 2
+# FANAHCOM on the Raspberry Pi Pico 2 W: results of steps 1 to 4
 
 **Measured 2026-12-24. Results for the user's review; sections 1 to 7 are step 1, the benchmark; section 8 is step 2, the engine and the
-USB link.** The Pico 2 W
+USB link; section 9 is step 3, the outside world and the startup patch; section 10 is step 4, the Forth core.** The Pico 2 W
 was set aside in design/mcu-port.md (decision M1) on estimates; the user took it up
 again on 2026-12-24.
 
@@ -132,3 +132,93 @@ What the step changed on the way:
 even without WiFi). With the Forth core (146 KB) and the buffers planned in section 7 (about 145 KB) that makes some
 517 KB of 524 KB, without heap and stack: too much. To decide before step 4: run the startup patch and the saved
 source straight from the flash without a 64 KB buffer, a capture of 4 × 2,048 samples (saves 32 KB), a smaller stream.
+
+## 9. Step 3: the outside world and the startup patch
+
+Firmware 4.1, wrapper level 2.0. The registers are the Arty's and the Teensy's (`0xF000`, `0xF010`, `0xF020`,
+command 0x0A), so the IDE needed only the pins' names and the frame cost.
+
+| Part | Pins | How |
+|---|---|---|
+| Analog inputs A0 ... A2 | GP26 ... GP28, 0 ... 3.3 V = -1 ... +1, 1.65 V = 0 | the ADC converts without a pause, 125 kS/s an input, 12 bits; DMA keeps the latest results in RAM, core 1 takes them before each frame. **Never more than 3.3 V, nothing negative** |
+| Scope outputs A ... D | GP2 ... GP5 (**physical pins 4 ... 7**), PWM 146.5 kHz, 10 bits | set every 10 µs by core 0; needs an RC filter, 1 kΩ and 100 nF for signals of some 100 Hz; 1.65 V = 0, 1.32 V per unit |
+| Comparators C1 ... C4 | GP6 ... GP9, 0 / 3.3 V | set by core 1 after each frame |
+| Startup patch | flash at 0x3D0000, 64 KB, up to 6,144 writes | runs straight from the flash, without a RAM buffer (saves the 64 KB section 8 worried about); the header is written last, so half a patch is none |
+
+While the flash is erased or written, the frames go on (core 1 is in RAM); USB and the scope outputs pause for each
+sector.
+
+Results, all on 2026-12-24:
+
+| Check | Result |
+|---|---|
+| BoardCheck `io` | **all pass**: three inputs at 124.7 kS/s, their slots, the DAC codes, GP6 following C1; nothing wired. *The inputs were wrong all the same, see section 10* |
+| BoardCheck `patch`, `patch keep`, restart, `patch status` | **all pass**: the stored Lorenz patch runs by itself after a restart |
+| Large and wrong patches (a script) | 6,144 writes stored in 0.55 s and read back, 194,356 frames meanwhile, none late; wrong CRC, gaps, wrong lengths refused |
+| BoardCheck `live`, `machine`, `vectors` | **all pass** as in step 2 |
+| BoardCheck `starts` (new) | 14 examples, twice a thousand run starts each, capture armed all the time: **no late frame**, the longest at least 85 clocks below what the IDE counts |
+| Output A on an oscilloscope, the signal generator at 200 Hz on channel A | **works**: the PWM at the pin follows the signal; a filter of 1 kΩ and 100 nF gives a cleaner sine than 10 nF (calculated ripple 0.06 against 0.56 Vpp; cut-off 1.6 against 16 kHz) |
+
+What the step found:
+
+- **One clean run proves little.** `live` starts each example once and passed, but a run's first frame is its longest,
+  and over a thousand starts Duffing had 6 late frames, Lorenz and heat conduction one each. Hence the check `starts`.
+- **Waiting for the lock** cost a frame up to some 130 clocks. Core 1 now takes the lock 150 clocks before the frame is
+  due.
+- **`-O3` for the engine** makes the frames shorter, but at first it made run starts up to 1,000 clocks longer: the
+  compiler turned the clearing loops into calls of `memset`, in the flash. `build.ps1` checked a list of names and did
+  not see it. It now follows every call from core 1's loop and stops at the first one into the flash.
+- **Inputs and pins cost frame time**: about 50 clocks an input, 60 for the pins. The IDE counts them; a patch
+  without them pays nothing.
+
+Open: no voltage was applied to the inputs; the outputs B ... D and the comparator pins were not measured, and output
+A's levels not read off; the restart was a reset over USB, not the
+power switched off and on. RAM: 230 KB used.
+
+## 10. Step 4: the Forth core
+
+Firmware 4.2, wrapper level 2.1: one HF32 core, simulated on core 0 beside USB, with the Arty's kernel image. The
+terminal, the requests, the saved source and the name table (command 0x0B) are the Teensy's (`mcu/teensy41`,
+protocol 3, `cores 1`); the board calls itself `pico-2-w`. The IDE needed one menu text.
+
+| Part | Where | On the Pico |
+|---|---|---|
+| Forth side | `mcu/pico2w/fanahcom/forth.cpp` | 200 µs of Forth in every pass of core 0's loop |
+| Simulator | `mcu/forth/hf32sim.c`, `hf32_run` (new) | a fast path for the common instructions, in RAM |
+| Input ring | `src/hf32_config.h` | 32 KB, one ring instead of the Teensy's two (68 KB); the Forth window keeps at most 16 KB waiting |
+| Saved source | flash 0x3A0000, two places of 64 KB, headers at 0x3C0000 | written page by page as it arrives, read and fed from the flash; the old source stays until the new one is complete and checked |
+| Stored names | flash 0x3E0000 | read from the flash |
+| Word list | | sent line by line, without a 16 KB buffer |
+
+**RAM: 420 of 524 KB**, 105 KB free. The capture keeps its 4 x 4,096 samples.
+
+Results, all on 2026-12-24:
+
+| Check | Result |
+|---|---|
+| Simulator on the PC | all 11 single-core inputs equal `hf32.py` in output and instruction count; `hf32_lockstep` (new): 9 million random instructions, `hf32_run` and `hf32_step` in the same state |
+| Speed | 200,000 empty loops 3.51 s, with the fast path **1.57 s** (2.2 times faster); 65 KB of source (comments) fed in 4.5 s |
+| Terminal (a script) | arithmetic, floats, `ms@`, words, stacks, doubled 0x01 and 0xA5, Ctrl-R out of an endless loop, refusals |
+| Saved source | 65,461 bytes stored in 1.2 s and read back; a wrong CRC leaves the old source; autostart on, off, skipped; erase |
+| Restart (reset over USB) | startup patch, 255 names and the saved source are all back; then cleared |
+| HybridCheck | **pass**: names, `d!`, `pot!`, a single run (I1 = -0.17), refusals |
+| Examples | sweep within 7e-5 of theory; shooting V(0) = 0.3698683, X(0.4 s) = 0.7500007, the Arty's values; plant y = 0.5017, u = 0.4984 |
+| BoardCheck `starts` | 14 examples x 1,000 starts, with Forth idle and in three endless loops (memory, floats, the engine's registers): **no late frame**, at least 88 clocks below what the IDE counts |
+| BoardCheck `vectors`, `live`, `machine`, `io`, `patch` | **all pass**, the first three with Forth in an endless loop |
+| PC | 54 + 128 unit tests, the IDE's self-test; the Teensy's firmware compiles with the changed simulator (not run) |
+
+What the step found:
+
+- **Step 3's inputs were mixed up.** The package compiles for the larger RP2350B, whose temperature sensor is ADC
+  channel 8; this chip's is channel 4. The ADC left the fourth conversion out, and A0, A1 and A2 took turns in each
+  other's registers. Step 3 did not see it: nothing was wired, and the open pins read alike. The firmware now names
+  channel 4 itself. Proved with the chip's pull resistors, one input at a time (a test build): A1 and A2 go to 0 V or
+  3.2 V with their own pull only; A0 moves with its own only, but stays between 1.2 and 1.45 V.
+- **A0 has a source on the user's board:** about 4 kOhm, first at 1.30 V, later moved and then steady at 1.79 V, as a
+  potentiometer behaves (to be confirmed by the user). It is not output A.
+
+As on the Teensy: the two-core words have no partner, the kernel's banner names the Arty, and Forth's own pin, LED,
+PWM and serial words reach the simulator's models, not the Pico's pins.
+
+Open: a known voltage on an input; a power-off in place of the reset. The stream (wrapper level 2.2) is not built: in manual
+OP the scope shows captured sweeps.

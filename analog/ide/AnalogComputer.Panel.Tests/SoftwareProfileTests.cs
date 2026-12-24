@@ -124,4 +124,29 @@ public class SoftwareProfileTests(ITestOutputHelper output)
         Assert.Equal(Teensy.ComparatorPins, w.Count(x => x.Address >= HardwareImage.PinMap && x.Address < HardwareImage.PinMap + 4));
         Assert.Contains(w, x => x.Address == HardwareImage.Period && x.Data == (ulong)Teensy.PeriodClocks(table));
     }
+
+    [Fact]
+    public void ThePicosFrameCountsItsInputsAndPins()
+    {
+        // the frames are the only work of its second core: what the inputs and pins take is counted, not in a reserve
+        var doc = new PanelDocument { Profile = Pico };
+        for (int n = 0; n < Pico.AnalogInputs; n++)
+        {
+            doc.Add(ElementType.Input, 0, 60 * n);
+            doc.Add(ElementType.Summer, 150, 60 * n);
+            doc.Connect($"A{n}", $"S{n + 1}", "in1");
+        }
+        doc.Add(ElementType.Reference, 300, 0).Setting = 1;
+        doc.Add(ElementType.Reference, 300, 100).Setting = -1;
+        doc.Add(ElementType.Comparator, 450, 100);
+        doc.Connect("S1", "C1", "c");
+        doc.Connect("R1", "C1", "a");
+        doc.Connect("R2", "C1", "b");
+        var (t, error) = PanelCompiler.Build(doc);
+        Assert.True(t is not null, error);
+        var cost = Pico.Cost!;
+        double extra = (SoftwareImage.FrameClocks(t!, cost) - SoftwareImage.FrameClocks(t!, cost with { Input = 0, Pins = 0 })) * cost.Share;
+        Assert.InRange(extra, 3 * cost.Input + cost.Pins - 1, 3 * cost.Input + cost.Pins + 1);
+        Assert.Equal((0, 0), (Teensy.Cost!.Input, Teensy.Cost.Pins));    // the Teensy's measured overhead has them
+    }
 }

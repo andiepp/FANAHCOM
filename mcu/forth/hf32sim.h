@@ -86,6 +86,9 @@ void hf32_shared_init(hf32_shared_t *sh);
 /* image: the kernel's RAM image (bytes, at most HF32_RAM_BYTES); the rest of RAM is zero. */
 void hf32_init(hf32_t *m, hf32_shared_t *sh, const uint8_t *image, uint32_t bytes, uint32_t core);
 void hf32_step(hf32_t *m);
+/* Up to count instructions, the same as so many hf32_step, faster: returns how many. It ends early after an
+   instruction that may have reached the I/O space, so a caller can look at the terminal's rings. */
+uint32_t hf32_run(hf32_t *m, uint32_t count);
 /* Terminal input: returns the bytes taken. */
 uint32_t hf32_input(hf32_t *m, const uint8_t *data, uint32_t n);
 /* Terminal output: takes up to max bytes. */

@@ -3,6 +3,8 @@
  * the program waits at KEY with no input left (or the step limit), then Forth's output and the status line.
  *
  *   hf32_run <image.bin> <rx.bin> <out.bin> [steps]
+ *
+ * It runs hf32_run, the boards' fast path; compiled with -DONE_STEP hf32_step, one instruction at a time.
  */
 #include "../hf32sim.h"
 #include <stdio.h>
@@ -45,7 +47,11 @@ int main(int argc, char **argv)
     FILE *out = fopen(argv[3], "wb");
     static uint8_t buf[4096];
     while (m.steps < max_steps) {
+#ifdef ONE_STEP
         hf32_step(&m);
+#else
+        hf32_run(&m, 1000);                          /* ends early after I/O: nothing else changes the rings */
+#endif
         if (fed < rsize && m.rx_count < HF32_RX_SIZE)
             fed += hf32_input(&m, rx + fed, (uint32_t)(rsize - fed));
         if (m.tx_count > HF32_TX_SIZE / 2)

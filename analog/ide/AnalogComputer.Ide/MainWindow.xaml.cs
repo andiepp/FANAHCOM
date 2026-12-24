@@ -654,12 +654,15 @@ public partial class MainWindow : Window
             : s.Speed >= 0.98
             ? $"{SimName} · {RateText(table)} · real time"
             : string.Create(CultureInfo.InvariantCulture, $"{SimName} · {s.Speed:0.00}× real time");
-        bool software = board?.Profile.Engine == EngineKind.Software, teensy = board?.Profile == BoardProfile.Teensy41;
+        bool software = board?.Profile.Engine == EngineKind.Software, teensy = board?.Profile == BoardProfile.Teensy41, pico = board?.Profile == BoardProfile.Pico2W;
         MachineText.ToolTip = board is not null
             ? $"The {(software ? "software" : "FPGA")} engine on the {board.Info?.BoardName ?? "board"}, firmware {board.Info?.FirmwareText}, engine clock {board.Info?.ClockHz / 1e6:0} MHz" +
               (board.OutsideWorld && teensy
                   ? "\nAnalog inputs A0..A8 on pins 14, 15, 16, 17, 22, 24, 25, 40, 41 (1.65 V = 0, 0..3.3 V = -1..+1)," +
                     "\nscope channels A..D as PWM on pins 2..5 (after an RC filter 1.65 V = 0, 1.32 V per unit), comparators C1..C4 on pins 28..31"
+                  : board.OutsideWorld && pico
+                  ? "\nAnalog inputs A0..A2 on GP26..GP28 (1.65 V = 0, 0..3.3 V = -1..+1)," +
+                    "\nscope channels A..D as PWM on GP2..GP5 (after an RC filter 1.65 V = 0, 1.32 V per unit), comparators C1..C4 on GP6..GP9"
                   : board.OutsideWorld
                   ? "\nAnalog inputs A0..A8 from the board's analog pins (A0..A5: 1.65 V = 0, 0..3.3 V = -1..+1" +
                     (board.Info?.IsPynqZ2 == true ? "; A6..A8 on the Raspberry Pi header, 0..1 V" : "") + ")," +
@@ -729,7 +732,7 @@ public partial class MainWindow : Window
         MachineMenu.Items.Add(clear);
         // FANAHCOM (design D6): the Forth cores' window, on this port
         MachineMenu.Items.Add(new Separator());
-        var forth = new MenuItem { Header = "_Forth window (the board's two Forth cores)", IsEnabled = board?.ForthPort is not null };
+        var forth = new MenuItem { Header = board?.Profile.Engine == EngineKind.Software ? "_Forth window (the board's Forth core)" : "_Forth window (the board's two Forth cores)", IsEnabled = board?.ForthPort is not null };
         forth.Click += (_, _) => OpenForth();
         MachineMenu.Items.Add(forth);
         AddPythonMenu();

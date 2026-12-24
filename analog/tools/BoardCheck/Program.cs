@@ -3,6 +3,7 @@
 //   dotnet run --project tools/BoardCheck -- <port> info
 //   dotnet run --project tools/BoardCheck -- <port> vectors     replays fpga/sim/vectors (stepped frames)
 //   dotnet run --project tools/BoardCheck -- <port> live        every example in real time, captures compared
+//   dotnet run --project tools/BoardCheck -- <port> starts      Teensy, Pico 2 W: a thousand run starts of every example, no late frame
 //   dotnet run --project tools/BoardCheck -- <port> machine     the IDE's Board machine: REP, manual OP, a turned pot, the 2 µs frame
 //   dotnet run --project tools/BoardCheck -- <port> io          the outside world (4.10) with nothing wired: inputs, DAC codes, a comparator pin
 //   dotnet run --project tools/BoardCheck -- <port> stream      the stream (4.11) at 40 kS/s against the model, sample for sample, nothing lost
@@ -30,7 +31,7 @@ using H = AnalogComputer.Engine.HardwareImage;
 
 if (args.Length < 2)
 {
-    Console.WriteLine("usage: BoardCheck <port> info|vectors|live|machine|io|stream|patch|keys [seconds]");
+    Console.WriteLine("usage: BoardCheck <port> info|vectors|live|starts|machine|io|stream|patch|keys [seconds]");
     return 2;
 }
 if (args[1] == "machine")
@@ -48,6 +49,7 @@ return args[1] switch
     "info" => 0,
     "vectors" => Checks.Vectors(link, info.Profile),
     "live" => Checks.Live(link, info.Profile),
+    "starts" => Checks.Starts(link, info.Profile),
     "io" => IoCheck.Run(link, info),
     "stream" => StreamCheck.Run(link, info),
     "patch" => PatchCheck.Run(link, info, args.Length > 2 ? args[2] : ""),
@@ -293,6 +295,52 @@ static class Checks
             $"{(errors == 0 ? "PASS" : "FAIL")} {title,-45} {f.FrameSeconds * 1e6:0} µs frame, {ic + op} frames in {took:0.00} s " +
             $"(run {expected:0.00} s), {cap.Count} x 4 samples, longest frame {st[3]} clocks"));
         return errors;
+    }
+
+    /// <summary>A run's first frame is its longest: every example in short runs, about a thousand starts, the capture
+    /// armed again and again meanwhile. For the software engines, whose frame the IDE's cost model picks.</summary>
+    public static int Starts(BoardLink link, BoardProfile profile)
+    {
+        if (profile.Engine != EngineKind.Software)
+        {
+            Console.WriteLine($"FAIL the {profile.Name}'s frames all take the same time; this check is for the software engines");
+            return 1;
+        }
+        int errors = 0;
+        foreach (var ex in ExampleLibrary.All)
+        {
+            var doc = ex.Build();
+            doc.Profile = profile;
+            var (t, _) = PanelCompiler.Build(doc);
+            if (t is null)
+                continue;
+            int period = profile.PeriodClocks(t);
+            const int ic = 20, op = 80;
+            link.ResetEngine();
+            List<HardwareWrite> w = [.. profile.Load(t, 0), .. H.InitialValues(t), new(H.ClearStates, 0xFFFFF), new(H.Bank, 0),
+                new(H.CaptureDecimation, 1), new(H.CaptureLength, 40), new(H.CaptureTimeout, 0),
+                new(H.IcFrames, ic), new(H.OpFrames, op), new(H.Start, 1)];
+            for (int n = 0; n < profile.AnalogInputs; n++)
+                w.Add(new(H.InputMap + n, t.HasSlot($"A{n}") ? H.InputWord(t.SlotOf($"A{n}"), true) : 0));
+            for (int k = 0; k < profile.ComparatorPins; k++)
+                w.Add(new(H.PinMap + k, t.HasSlot($"C{k + 1}") ? H.PinWord(t.SlotOf($"C{k + 1}"), true) : 0));
+            link.WriteAll(w);
+            link.WriteOne(H.Period, (ulong)period);
+            var watch = Stopwatch.StartNew();
+            while (watch.Elapsed.TotalSeconds < 1000.0 * (ic + op) * t.Formats.FrameSeconds)
+            {
+                link.WriteOne(H.CaptureArm, CaptureModel.AtRunStart);
+                link.ReadRanges([(H.ReadStatus, 3), (H.ReadValue, 40)]);
+            }
+            link.WriteOne(H.Period, 0);
+            var r = link.ReadRanges([(H.ReadStatus, 10)]);    // [1] frames, [4] longest frame, [5] late, [9] longest from its due time
+            bool ok = r[5] == 0 && r[1] > 90_000;
+            errors += ok ? 0 : 1;
+            Console.WriteLine($"{(ok ? "PASS" : "FAIL")} {ex.Title,-62} {r[1] / (ic + op),5} starts, {r[5]} late; longest frame {r[4]}, " +
+                              $"from its due time {r[9]} of {period} clocks, counted {profile.FrameClocks(t)}");
+        }
+        Console.WriteLine($"{(errors == 0 ? "ALL PASS" : "FAILED")}: run starts, {errors} failures");
+        return errors == 0 ? 0 : 1;
     }
 
     private static void Report(ref int errors, string title, string what)
@@ -772,7 +820,9 @@ static class IoCheck
         // on the Teensy each ADC converts every 5 µs on its own timer, its inputs in turn: 5 on ADC1 (A0..A2, A5, A6:
         // 40 kS/s), 4 on ADC2 (A3, A4, A7, A8: 50 kS/s); 45 kS/s with the same margins
         bool software = profile.Engine == EngineKind.Software;
-        double nominal = serial ? 1e6 / 32 : software ? 45e3 : 50e3;
+        // the Pico 2 W's one ADC takes four channels in turn at 500 kS/s
+        bool pico = profile == BoardProfile.Pico2W;
+        double nominal = serial ? 1e6 / 32 : pico ? 125e3 : software ? 45e3 : 50e3;
         var watch = Stopwatch.StartNew();
         var c0 = link.ReadBlock(H.InputMap, inputs);
         Thread.Sleep(300);
@@ -817,6 +867,7 @@ static class IoCheck
         var others = link.ReadBlock(H.PinMap + 1, pins - 1);
         Check(mapOk && high > reads / 5 && high < reads * 4 / 5 && others.All(x => (x >> 16 & 1) == 0),
             serial ? $"pin D12 on C1: high in {high} of {reads} reads; D13 low"
+            : pico ? $"GP6 on C1: high in {high} of {reads} reads; GP7..GP9 low"
             : software ? $"pin 28 on C1: high in {high} of {reads} reads; pins 29..31 low"
             : $"pin IO4 on C1: high in {high} of {reads} reads; IO5..IO7 low");
 

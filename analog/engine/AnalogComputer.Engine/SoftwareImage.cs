@@ -24,7 +24,9 @@ public static class SoftwareImage
 
     /// <summary>The clocks the table needs of a period: its work and the overhead, with the reserve for the rest
     /// of the firmware (<see cref="SoftwareCost.Share"/>). A frame fits when this is at most the period.</summary>
-    public static int FrameClocks(Table t, SoftwareCost cost) => (int)Math.Ceiling((WorkClocks(t, cost) + cost.Overhead) / cost.Share);
+    public static int FrameClocks(Table t, SoftwareCost cost) =>
+        (int)Math.Ceiling((WorkClocks(t, cost) + cost.Overhead + cost.Input * t.Inputs.Length
+                           + (t.Entries.Any(e => e.Kind == OpKind.Comparator) ? cost.Pins : 0)) / cost.Share);
 
     /// <summary>An element: [7:0] output slot, [10:8] kind, [14:11] unit, [24:15] first term, [34:25] terms,
     /// [44:35] split (an integrator's IC terms).</summary>
@@ -106,19 +108,21 @@ public static class SoftwareImage
 /// <param name="Term">Every input term.</param>
 /// <param name="Overhead">A frame beyond the engine's own work: pacing, the capture, the outside world.</param>
 /// <param name="Share">The share of each period the engine may take.</param>
+/// <param name="Input">An analog input into its slot (0: in the overhead).</param>
+/// <param name="Pins">The comparator pins, when the patch has a comparator (0: in the overhead).</param>
 public sealed record SoftwareCost(
     double ClockHz, double Frame, double Term,
     double Summer, double Integrator, double Multiplier, double Function, double Comparator, double Scale, double Generator,
-    double Overhead, double Share)
+    double Overhead, double Share, double Input = 0, double Pins = 0)
 {
     /// <summary>The Teensy 4.1 (design/mcu-results.md, sections 3 and 9). Its overhead is the frame's interrupt; a
     /// fifth of each period stays for the Forth core, USB and the firmware.</summary>
     public static SoftwareCost Teensy41 { get; } = new(600e6, 36, 10, 73, 90, 70, 82, 77, 98, 99, Overhead: 450, Share: 0.8);
 
     /// <summary>The Raspberry Pi Pico 2 W (design/pico2w-results.md): one of its two cores has the engine alone, so
-    /// the reserve only covers the model's error. The overhead is the longest frame's, a run's first: up to 343
-    /// clocks beyond the model's work, and the pacing.</summary>
-    public static SoftwareCost Pico2W { get; } = new(150e6, 97, 16.5, 63, 110, 61, 84, 52, 48, 115, Overhead: 400, Share: 0.97);
+    /// the reserve only covers the model's error. The overhead is the longest frame's, a run's first, with the
+    /// pacing: over a thousand starts of every example at least 85 clocks less than counted.</summary>
+    public static SoftwareCost Pico2W { get; } = new(150e6, 97, 16.5, 63, 110, 61, 84, 52, 48, 115, Overhead: 400, Share: 0.97, Input: 50, Pins: 60);
 
     public double Element(OpKind kind) => kind switch
     {
