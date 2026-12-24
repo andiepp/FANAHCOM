@@ -42,6 +42,10 @@ public sealed record BoardInfo(uint Id, uint WrapperVersion, uint ClockHz, uint 
     public bool CanStorePatch => Firmware >= HardwareImage.StreamFirmware
                                  && (!IsSoftware || WrapperVersion >= HardwareImage.OutsideWorldVersion);
 
+    /// <summary>The Pico 2 W from firmware 4.3: the board can join a WiFi network. No other firmware may get the
+    /// command 0x0C: its bytes would land in the Forth terminal.</summary>
+    public bool HasWifi => ProfileId == Pico2WProfile && Firmware >= 0x00040003;
+
     /// <summary>FANAHCOM: the Forth cores share the board (design 3.5): wrapper 3.3, firmware 2.0 or later; the
     /// Teensy 4.1's one core from its wrapper level 2.1 (design/mcu-port.md, stage 4).</summary>
     public bool IsHybrid => IsSoftware
@@ -70,7 +74,7 @@ public sealed class BoardLink(Stream stream) : IDisposable
 {
     public const byte Sof = 0xA5;
     public const byte Hello = 0x01, Write = 0x02, Read = 0x03, ReadBlockCmd = 0x04, Reset = 0x05, WriteBlockCmd = 0x06, ReadRangesCmd = 0x07,
-        StreamCmd = 0x08, StreamStartCmd = 0x09, PatchCmd = 0x0A, NamesCmd = 0x0B;
+        StreamCmd = 0x08, StreamStartCmd = 0x09, PatchCmd = 0x0A, NamesCmd = 0x0B, WifiCmd = 0x0C;
 
     /// <summary>The serial port's speed the ARM program sets: firmware 1.1 (design 4.11); 1.0 ran at <see cref="LegacyBaud"/>.</summary>
     public const int Baud = 4_000_000;
@@ -277,6 +281,47 @@ public sealed class BoardLink(Stream stream) : IDisposable
     /// <summary>Runs the stored startup patch now, as the board does at power-up (after an engine reset).</summary>
     public void RunStartupPatch() => Transact(PatchCmd, [6]);
 
+    /// <summary>The board's WiFi (0x0C, 0).</summary>
+    public WifiStatus ReadWifi()
+    {
+        NeedWifi();
+        var p = Transact(WifiCmd, [0]);
+        if (p.Length < 8)
+            throw new BoardException("short WiFi answer");
+        return new WifiStatus((WifiState)p[0], (sbyte)p[1], $"{p[2]}.{p[3]}.{p[4]}.{p[5]}", BinaryPrimitives.ReadUInt16LittleEndian(p[6..]),
+                              System.Text.Encoding.UTF8.GetString(p[8..]));
+    }
+
+    /// <summary>What is wrong with a network and its password; null when the board takes them.</summary>
+    public static string? WifiProblem(string network, string password) =>
+        System.Text.Encoding.UTF8.GetByteCount(network) is < 1 or > 32 ? "A network's name has 1 to 32 characters."
+        : password.Length > 0 && (password.Length is < 8 or > 63 || password.Any(c => c is < ' ' or > '~')) ? "A WiFi password has 8 to 63 characters, no umlauts (empty: an open network)."
+        : network.Contains('\0') ? "The network's name has a character the board does not take."
+        : null;
+
+    /// <summary>Stores the network and its password on the board, which joins it (0x0C, 1); over USB only.</summary>
+    public void SetWifi(string network, string password)
+    {
+        NeedWifi();
+        if (WifiProblem(network, password) is { } problem)
+            throw new BoardException(problem);
+        byte[] n = System.Text.Encoding.UTF8.GetBytes(network);
+        Slow(() => Transact(WifiCmd, [1, (byte)n.Length, .. n, .. System.Text.Encoding.ASCII.GetBytes(password)]));
+    }
+
+    /// <summary>The board forgets its network and turns the radio off (0x0C, 2); over USB only.</summary>
+    public void ForgetWifi()
+    {
+        NeedWifi();
+        Slow(() => Transact(WifiCmd, [2]));
+    }
+
+    private void NeedWifi()
+    {
+        if (Info is not { HasWifi: true })
+            throw new BoardException("the board's firmware has no WiFi (the Pico 2 W's from 4.3)");
+    }
+
     /// <summary>A command that waits on the flash: a longer read timeout meanwhile.</summary>
     private void Slow(Action action)
     {
@@ -343,6 +388,7 @@ public sealed class BoardLink(Stream stream) : IDisposable
                 2 => $"the board does not know command {command:X2}",
                 3 => "the board refused the length",
                 4 => "the board refused the address",
+                6 => "the board takes this over its USB cable only",
                 _ => $"status {body[0]}",
             });
         return body.AsSpan(1, len - 1);

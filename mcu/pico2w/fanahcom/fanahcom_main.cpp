@@ -1,6 +1,6 @@
 // FANAHCOM on the Raspberry Pi Pico 2 W (RP2350, 2 x Cortex-M33 at 150 MHz; design/pico2w-results.md), steps 2
-// to 4: the analog engine, FANACOM's protocol on USB, the outside world and the startup patch; the Forth core is
-// forth.cpp.
+// to 5: the analog engine, FANACOM's protocol on USB, the outside world and the startup patch; the Forth core is
+// forth.cpp, WiFi is wifi.cpp.
 //
 // Core 1 computes the frames of the C engine (mcu/engine) behind the Arty's register map (machine.c,
 // SoftwareImage's table words), its interrupts off, paced by its cycle counter; all it runs is in RAM.
@@ -19,6 +19,8 @@
 //                       5 info -> stored 1, length 4, CRC-32 4 | 6 run it now
 //   0x0B names          0 load: table (into the Forth core's NAMES) | 1 store: table (with the startup patch) |
 //                       2 clear the stored table (forth.cpp)
+//   0x0C WiFi           0 status -> state 1, dBm 1, address 4, port 2, SSID | 1 set: SSID length 1, SSID, password |
+//                       2 forget; 1 and 2 only over USB (wifi.cpp)
 //
 // The outside world (the Arty wrapper's registers 0xF000 ...): the ADC converts A0 ... A2 without a pause, a DMA
 // channel keeps the latest results in RAM, core 1 writes them into their slots before a frame and sets the
@@ -39,7 +41,7 @@ extern "C" {
 #include "src/link.h"                    // C, shared with the Arty (no C++ guard of its own)
 }
 
-#define FIRMWARE      0x00040002u     // the Pico 2 W's firmware 4.2 (FIRMWARE_VERSION)
+#define FIRMWARE      0x00040003u     // the Pico 2 W's firmware 4.3 (FIRMWARE_VERSION)
 #define WRAPPER_LEVEL 0x00020001u     // ... and the Forth core (HardwareImage.TeensyForthVersion)
 #define PROFILE       3               // BoardInfo.Pico2WProfile
 #define MAX_PAYLOAD   LINK_MAX_PAYLOAD
@@ -335,7 +337,7 @@ static uint32_t get32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 |
 static void put16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
 static void put32(uint8_t *p, uint32_t v) { for (int k = 0; k < 4; k++) p[k] = (uint8_t)(v >> 8 * k); }
 
-uint32_t usb_room()
+static uint32_t usb_room()
 {
     CoreMutex m(&USB.mutex, false);
     if (!m)
@@ -346,7 +348,7 @@ uint32_t usb_room()
 
 // The IDE does not raise DTR. Without it Serial.write gives up when its FIFO is full, and TinyUSB overwrites what
 // waits in the FIFO: never more goes in than is free. A PC that takes nothing for a second loses the rest.
-void usb_write(const uint8_t *p, uint32_t n)
+static void usb_write(const uint8_t *p, uint32_t n)
 {
     CoreMutex m(&USB.mutex, false);
     if (!m)
@@ -367,13 +369,24 @@ void usb_write(const uint8_t *p, uint32_t n)
     }
 }
 
+uint32_t port_room() { return wifi_open() ? wifi_room() : usb_room(); }
+uint32_t port_patience() { return wifi_open() ? 3000 : 100; }
+
+void port_write(const uint8_t *p, uint32_t n)
+{
+    if (wifi_open())
+        wifi_write(p, n);
+    else
+        usb_write(p, n);
+}
+
 static void send(uint8_t cmd, uint32_t n)      // the payload is in tx + 4, n bytes
 {
     tx[0] = LINK_SOF;
     tx[1] = cmd | 0x80;
     put16(tx + 2, (uint16_t)n);
     put16(tx + 4 + n, link_crc16(tx + 1, n + 3));
-    usb_write(tx, n + 6);
+    port_write(tx, n + 6);
 }
 
 void answer(uint8_t cmd, uint8_t status)
@@ -611,6 +624,19 @@ static void message(uint8_t cmd, const uint8_t *p, uint32_t n)
     case 0x0B:
         names_message(p, n);
         return;
+    case 0x0C:
+        if (n < 1) { answer(cmd, BAD_LENGTH); return; }
+        if (p[0] == 0) {
+            tx[4] = OK;
+            send(cmd, 1 + wifi_status(o));
+        } else if (p[0] > 2) {
+            answer(cmd, UNKNOWN);
+        } else if (wifi_open()) {
+            answer(cmd, USB_ONLY);
+        } else {
+            answer(cmd, p[0] == 1 ? wifi_set(p + 1, n - 1) : wifi_forget());
+        }
+        return;
     default:
         answer(cmd, UNKNOWN);
         return;
@@ -619,6 +645,9 @@ static void message(uint8_t cmd, const uint8_t *p, uint32_t n)
 
 static const struct link_ops ops = { forth_byte, forth_idle, message, answer };
 
+// A pause that ends a message under way: 50 ms (link.h); over WiFi a lost packet takes longer to come again.
+void port_opened() { link_init(&ops, wifi_open() ? 1500000 : 50000); }
+
 void setup()
 {
     m_init(&mach);
@@ -626,14 +655,17 @@ void setup()
     outputs_init();
     run_patch();                                   // a stored patch starts computing at once
     forth_setup();                                 // then the core: a saved source may use the patch
-    link_init(&ops, 50000);                        // 50 ms (link.h)
+    port_opened();
     Serial.begin(115200);                          // USB: the rate is ignored
+    wifi_setup();
     rp2040.wdt_begin(4000);                        // fed by the loop
 }
 
 void loop()
 {
     static uint8_t buf[512];
+    static uint32_t usb_heard;
+    static bool usb_used, was_wifi;
     rp2040.wdt_reset();
     uint32_t n = 0;
     {
@@ -643,9 +675,22 @@ void loop()
             n = tud_cdc_read(buf, sizeof buf);
         }
     }
+    if (n) {
+        usb_heard = millis();
+        usb_used = true;
+        wifi_close();                              // the cable has the board
+    } else if (usb_used && millis() - usb_heard > BUSY_MS) {
+        usb_used = false;
+    }
+    if (was_wifi && !wifi_open())
+        port_opened();                             // back to USB
+    was_wifi = wifi_open();
+    if (!n)
+        n = wifi_read(buf, sizeof buf);
     uint64_t t = time_us_64();
     for (uint32_t i = 0; i < n; i++)
         link_byte(buf[i], t);
     link_poll(time_us_64());
     forth_loop();
+    wifi_loop(usb_used);
 }

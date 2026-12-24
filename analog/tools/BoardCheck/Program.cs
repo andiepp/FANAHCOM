@@ -14,6 +14,7 @@
 //   dotnet run --project tools/BoardCheck -- <port> keys [s]    switches, buttons, RGB LEDs (6.11): LED codes, then the keys by hand
 //   dotnet run --project tools/BoardCheck -- <port> accel [s] [g]  the MAX1000's accelerometer: presence, reading rate, each axis's mean and noise
 //   dotnet run --project tools/BoardCheck -- <port> tilt        the example "MAX1000: tilt the board" through the IDE's Board machine (board lying flat)
+//   dotnet run --project tools/BoardCheck -- <port> wifi        the Pico 2 W: its network, and the round trips on this port (USB or wifi:<address>)
 //
 // Every check runs on either board (design 4.12): the board's hello names it, and the check takes that
 // board's machine, image, inputs, pins, keys and LEDs. The MAX1000 has no stream and no startup patch.
@@ -31,7 +32,7 @@ using H = AnalogComputer.Engine.HardwareImage;
 
 if (args.Length < 2)
 {
-    Console.WriteLine("usage: BoardCheck <port> info|vectors|live|starts|machine|io|stream|patch|keys [seconds]");
+    Console.WriteLine("usage: BoardCheck <port> info|vectors|live|starts|machine|io|stream|patch|keys|wifi [seconds]\n<port>: a serial port, or wifi:<address> for a Pico 2 W by WiFi");
     return 2;
 }
 if (args[1] == "machine")
@@ -53,11 +54,42 @@ return args[1] switch
     "io" => IoCheck.Run(link, info),
     "stream" => StreamCheck.Run(link, info),
     "patch" => PatchCheck.Run(link, info, args.Length > 2 ? args[2] : ""),
+    "wifi" => WifiCheck.Run(link, info),
     "keys" => KeysCheck.Run(link, info, args.Length > 2 ? double.Parse(args[2], CultureInfo.InvariantCulture) : 60),
     "accel" => AccelCheck.Run(link, info, args.Length > 2 ? double.Parse(args[2], CultureInfo.InvariantCulture) : 10,
                               args.Length > 3 ? int.Parse(args[3], CultureInfo.InvariantCulture) : 2),
     _ => 2,
 };
+
+/// <summary>The Pico 2 W's WiFi: its state, then what the link does: small reads one after the other, and
+/// large blocks (design/pico2w-results.md, section 11).</summary>
+static class WifiCheck
+{
+    public static int Run(BoardLink link, BoardInfo info)
+    {
+        if (!info.HasWifi)
+        {
+            Console.WriteLine("the board's firmware has no WiFi");
+            return 1;
+        }
+        Console.WriteLine(link.ReadWifi().Text);
+        var ms = new List<double>();
+        for (int k = 0; k < 1000; k++)
+        {
+            long t = Stopwatch.GetTimestamp();
+            link.ReadBlock(0x0300, 1);
+            ms.Add(Stopwatch.GetElapsedTime(t).TotalMilliseconds);
+        }
+        ms.Sort();
+        Console.WriteLine($"1,000 small reads: median {ms[500]:0.00} ms, 99 % within {ms[990]:0.00} ms, longest {ms[^1]:0.0} ms");
+        long start = Stopwatch.GetTimestamp();
+        int bytes = 0;
+        while (Stopwatch.GetElapsedTime(start).TotalSeconds < 3)
+            bytes += 4 * link.ReadBlock(0x4000, 2000).Length;
+        Console.WriteLine($"blocks of 8,000 bytes: {bytes / 1024.0 / Stopwatch.GetElapsedTime(start).TotalSeconds:0} KB/s");
+        return 0;
+    }
+}
 
 /// <summary>The MAX1000's accelerometer (design/max1000-accelerometer.md, T3 … T5): WHO_AM_I, present and
 /// running; the reading counter over the time (the data rate); each axis's mean and RMS noise in g.</summary>

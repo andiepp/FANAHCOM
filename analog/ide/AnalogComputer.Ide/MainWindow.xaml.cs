@@ -721,6 +721,11 @@ public partial class MainWindow : Window
             item.Click += (_, _) => Connect(port);
             MachineMenu.Items.Add(item);
         }
+        // the Pico 2 W without its cable
+        bool byWifi = board is { } on && BoardSocket.Is(on.Port);
+        var wifi = new MenuItem { Header = byWifi ? $"Board by _WiFi at {board!.Port[BoardSocket.Prefix.Length..]}" : "Pico 2 W by _WiFi …", IsCheckable = byWifi, IsChecked = byWifi, IsEnabled = !connecting };
+        wifi.Click += (_, _) => OpenWifi();
+        MachineMenu.Items.Add(wifi);
         // the startup patch (design 4.11): what the board computes at power-up, without a PC
         MachineMenu.Items.Add(new Separator());
         bool canStore = board?.Info is { CanStorePatch: true };
@@ -736,6 +741,13 @@ public partial class MainWindow : Window
         forth.Click += (_, _) => OpenForth();
         MachineMenu.Items.Add(forth);
         AddPythonMenu();
+    }
+
+    private void OpenWifi()
+    {
+        var d = new WifiDialog(board) { Owner = this };
+        if (d.ShowDialog() == true && d.Address is { } a)
+            Connect(BoardSocket.Prefix + a);
     }
 
     private Window? forthWindow;
@@ -830,7 +842,10 @@ public partial class MainWindow : Window
         {
             boardFault = null;
             MessageBox.Show(this,
-                $"The board on {port} does not answer: {ex.Message}\n\nIs FANAHCOM running on it (FANACOM on a MAX1000)? The Arty Z7-20 starts " +
+                BoardSocket.Is(port)
+                ? $"The board at {port[BoardSocket.Prefix.Length..]} does not answer: {ex.Message}\n\nIs it powered and in the same network? Its USB cable and " +
+                  "Pico 2 W by WiFi … show its state and address."
+                : $"The board on {port} does not answer: {ex.Message}\n\nIs FANAHCOM running on it (FANACOM on a MAX1000)? The Arty Z7-20 starts " +
                 "it from its flash at power-up (jumper JP4 on QSPI), the MAX1000 from its configuration flash; or load it " +
                 "over JTAG (see the manual) and try again.",
                 "FANAHCOM", MessageBoxButton.OK, MessageBoxImage.Warning);

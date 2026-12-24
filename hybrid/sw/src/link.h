@@ -11,12 +11,14 @@
 #include <stdint.h>
 
 #define LINK_SOF          0xA5u
-#define LINK_MAX_COMMAND  0x0Bu               /* FANACOM's commands 0x01 .. 0x0A, FANAHCOM's names 0x0B */
-/* a board with little RAM sets a smaller LINK_MAX_PAYLOAD in link_config.h beside this file */
+/* a board can set its own LINK_MAX_PAYLOAD (little RAM) and LINK_MAX_COMMAND in link_config.h beside this file */
 #if defined(__has_include)
 #if __has_include("link_config.h")
 #include "link_config.h"
 #endif
+#endif
+#ifndef LINK_MAX_COMMAND
+#define LINK_MAX_COMMAND  0x0Bu               /* FANACOM's commands 0x01 .. 0x0A, FANAHCOM's names 0x0B */
 #endif
 #ifndef LINK_MAX_PAYLOAD
 #define LINK_MAX_PAYLOAD  65000u

@@ -79,18 +79,31 @@ static void link_load(void *, uint32_t addr, uint32_t *lo, uint32_t *hi)
 
 static uint32_t stalled_since;
 
-// what fits into USB now; a reader that takes nothing for 100 ms loses the output (the port is closed)
-static void output_pump()
+// what fits into USB now; a reader that takes nothing for 100 ms (WiFi: 3 s) loses the output (the port is closed)
+static void output_pump(bool now = false)
 {
-    static uint8_t buf[256];                       // the stack has 4 KB
+    static uint8_t buf[1024];                      // the stack has 4 KB
+    static uint32_t since;
+    // over WiFi every write is a packet: what comes within 4 ms goes together
+    if (!core.tx_count) {
+        since = 0;
+        return;
+    }
+    if (!now && wifi_open() && core.tx_count < sizeof buf) {
+        if (!since)
+            since = micros() | 1;
+        if (micros() - since < 4000)
+            return;
+    }
+    since = 0;
     for (;;) {
         if (!core.tx_count)
             return;
-        uint32_t room = usb_room();
+        uint32_t room = port_room();
         if (room < 8) {
             if (!stalled_since)
                 stalled_since = millis() | 1;
-            else if (millis() - stalled_since > 100) {
+            else if (millis() - stalled_since > port_patience()) {
                 out_dropped += core.tx_count;
                 core.tx_head = (core.tx_head + core.tx_count) % HF32_TX_SIZE;
                 core.tx_count = 0;
@@ -111,7 +124,7 @@ static void output_pump()
             if (b == SOH || b == LINK_SOF)
                 buf[n++] = b;
         }
-        usb_write(buf, n);                         // fits
+        port_write(buf, n);                         // fits
     }
 }
 
@@ -120,7 +133,7 @@ static void output_flush()
 {
     uint32_t t = millis();
     while (core.tx_count && millis() - t < 1000)
-        output_pump();
+        output_pump(true);
 }
 
 static void put_str(const char *s)
@@ -249,7 +262,7 @@ static int stack_snapshot(uint32_t *items, uint32_t *fitems, int *fdepth)
 
 static uint8_t reply[1024];
 
-static void send_text(const char *s, uint32_t n) { usb_write((const uint8_t *)s, n); }
+static void send_text(const char *s, uint32_t n) { port_write((const uint8_t *)s, n); }
 
 static void answer_head(const char *name, uint32_t length)
 {
@@ -263,7 +276,7 @@ static void answer_req(const char *name, const void *payload, uint32_t length)
 {
     answer_head(name, length);
     if (length)
-        usb_write((const uint8_t *)payload, length);
+        port_write((const uint8_t *)payload, length);
 }
 
 static void refuse(const char *name, const char *reason)
@@ -303,7 +316,7 @@ static uint32_t words_text(bool send)
     for (uint32_t h = ram_read(FORTH_LATEST_ADDR); h != 0;) {
         if (n > sizeof reply - 64) {
             if (send)
-                usb_write(reply, n);
+                port_write(reply, n);
             total += n;
             n = 0;
         }
@@ -325,7 +338,7 @@ static uint32_t words_text(bool send)
         h = link;
     }
     if (send)
-        usb_write(reply, n);
+        port_write(reply, n);
     return total + n;
 }
 

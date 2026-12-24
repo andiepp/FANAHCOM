@@ -3,13 +3,13 @@ namespace AnalogComputer.Engine;
 /// <summary>
 /// FANAHCOM (design 3.5): the one serial port that carries both the analog machine's messages and the
 /// Forth cores' bytes. A reader thread splits what the board sends: 0xA5 with an answer's command
-/// (0x81 .. 0x8B) starts an answer, which <see cref="BoardLink"/> reads through this stream; 0xA5 0xA5 is
+/// (0x81 .. 0x8C) starts an answer, which <see cref="BoardLink"/> reads through this stream; 0xA5 0xA5 is
 /// one 0xA5 of Forth's; every other byte is Forth's and goes to <see cref="ForthReceived"/>. Writes from
 /// both sides go out whole, one at a time, so a message and a Forth frame never mix.
 /// </summary>
 public sealed class HybridStream : Stream
 {
-    public const byte FirstAnswer = 0x81, LastAnswer = 0x80 | 0x0B;
+    public const byte FirstAnswer = 0x81, LastAnswer = 0x80 | 0x0C;
 
     private readonly Stream inner;
     private readonly Lock writeLock = new();

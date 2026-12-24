@@ -96,6 +96,8 @@ public sealed class Board : IMachine
     /// </summary>
     public static BoardLink Connect(string port, int timeout = 2000)
     {
+        if (BoardSocket.Is(port))
+            return ConnectNetwork(port, timeout);
         Exception? last = null;
         foreach (int baud in new[] { BoardLink.Baud, BoardLink.LegacyBaud })
         {
@@ -123,6 +125,27 @@ public sealed class Board : IMachine
             }
         }
         throw last ?? new BoardException("no answer");
+    }
+
+    /// <summary>The same over the network (a Pico 2 W by WiFi): one connection, no speed to find.</summary>
+    private static BoardLink ConnectNetwork(string port, int timeout)
+    {
+        var stream = BoardSocket.Open(port);
+        stream.ReadTimeout = timeout;
+        var link = new BoardLink(stream);
+        try
+        {
+            if (!link.Connect().IsHybrid)
+                return link;
+            var hybrid = new BoardLink(new HybridStream(stream) { ReadTimeout = timeout });
+            hybrid.Connect();
+            return hybrid;
+        }
+        catch (Exception ex) when (ex is TimeoutException or BoardException or IOException)
+        {
+            link.Dispose();
+            throw new BoardException($"{ex.Message} (a board takes one PC at a time, and its USB cable goes first)");
+        }
     }
 
     public string Name { get; }
@@ -184,6 +207,11 @@ public sealed class Board : IMachine
         link.ClearStartupPatch();
         return true;
     });
+
+    /// <summary>The Pico 2 W's WiFi: its state, a network to join (over USB only), none.</summary>
+    public Task<WifiStatus> ReadWifiAsync() => OnBoard(link.ReadWifi);
+    public Task<bool> SetWifiAsync(string network, string password) => OnBoard(() => { link.SetWifi(network, password); return true; });
+    public Task<bool> ForgetWifiAsync() => OnBoard(() => { link.ForgetWifi(); return true; });
 
     public Task<StartupPatchInfo> ReadStartupPatchInfoAsync() => OnBoard(link.ReadStartupPatchInfo);
 

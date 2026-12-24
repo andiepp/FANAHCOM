@@ -222,3 +222,65 @@ PWM and serial words reach the simulator's models, not the Pico's pins.
 
 Open: a known voltage on an input; a power-off in place of the reset. The stream (wrapper level 2.2) is not built: in manual
 OP the scope shows captured sweeps.
+
+## 11. Step 5: WiFi
+
+Firmware 4.3, wrapper level still 2.1. Built and tested on 2026-12-24, at last in a real network: the PC
+on the router's cable, the board on its WiFi (WPA2, -49 dBm).
+
+**First the question whether WiFi delays the frames.** A test build (not kept) ran `starts`, 14 examples x 1,000 run
+starts each, with Forth in an endless loop, in four states of the radio:
+
+| Radio | Late frames | Longest frame from its due time (Duffing, of 1,500 clocks) |
+|---|---|---|
+| off | 0 | 1385 |
+| its own network open, idle | 0 | 1386 |
+| scanning without a pause (24 scans, 7 networks) | 0 | 1389 |
+| handing 1,400-byte packets to the chip without a pause (10,572) | 0 | 1376 |
+
+The driver and TCP/IP run on core 0; core 1 computes from RAM with its interrupts off. No station was in the network,
+so the load is the traffic between the processor and the wireless chip. The real network, below, gave the same result.
+
+**The link:** the bytes of the USB port over one TCP connection, port 47200, so the messages, the Forth window and the
+checks are the same.
+
+- The radio stays off until a network is stored. Command 0x0C: 0 status, 1 set, 2 forget; 1 and 2 only over USB. The
+  password lies unencrypted in the flash (0x3C2000) and is never sent back.
+- **No password on the connection itself:** everyone in the network can use the board. One PC at a time; bytes on USB
+  end the WiFi connection, and a PC heard from in the last 3 s keeps the board.
+- The board calls itself `fanahcom-pico.local`; the IDE also shows its address over USB.
+- IDE: BOARD menu, *Pico 2 W by WiFi …*. BoardCheck and HybridCheck take `wifi:<address>` as the port.
+
+| Check | Result |
+|---|---|
+| Settings | a network that does not exist: "not found" after some 4 s, kept over a restart, forgotten again; wrong lengths refused |
+| While it searches | core 0 pauses 42 ms every 8 s (Forth and USB; the frames go on); 0.85 s once, when the radio starts |
+| BoardCheck `starts`, `vectors`, `live`, `machine`, `io`, `patch` | **all pass over USB, the board searching for a network meanwhile**; no late frame |
+| Forth terminal (a script) | pass |
+| The IDE's network code | `machine`, `patch` and HybridCheck pass through a stand-in: a program on the PC between TCP and the board's USB port |
+| PC | 76 + 128 unit tests, 18 of the splitter, the IDE's self-test |
+
+In the real network, on the final firmware:
+
+| Check | Result |
+|---|---|
+| BoardCheck `starts` over WiFi, with 1,400-byte packets sent to the board all the time | 14 examples x 1,000 starts: **no late frame** |
+| `machine`, `io`, `patch`, `live`, HybridCheck, the Forth terminal script over WiFi | **all pass** |
+| `vectors` | pass over USB in 40 s; over WiFi (the build before the last change) pass in 321 s: many small round trips |
+| A small read | median 2.8 ms, 99 % within 12 ms (USB 0.3 and 0.6 ms) |
+| Large blocks | 712 KB/s (USB about 530 KB/s) |
+| Forth, 200,000 empty loops | 1.59 s, as over USB; 65 KB of source fed in 6.4 s |
+| Who has the board | a second PC is refused while the first is active and replaces one silent for 3 s; USB ends the WiFi connection at once; WiFi again after 3 s without USB traffic; settings refused over WiFi |
+| Restart | the board joins again by itself within seconds |
+
+Found on the way:
+
+- Forth was slow over WiFi at first (2.4 s for the loops, 23.6 s for the source): asking TCP for bytes takes some 90 µs,
+  and every few characters left as a packet of their own. Now the loop asks once a millisecond, and Forth's output waits
+  up to 4 ms for more.
+- The package's `WiFi.begin`, also without blocking, waits up to 15 s for an open network or after a wrong
+  password; the watchdog would restart the board again and again. The firmware starts the radio with it and joins with the
+  driver's own call, which returns at once.
+
+Open: a wrong password and an open network; a router that goes away and returns; a weak signal; a PC that vanishes
+without closing its connection.
