@@ -160,7 +160,7 @@ $hash = (Get-FileHash (Join-Path $dir 'fanahcom.uf2') -Algorithm SHA256).Hash
 FANAHCOM $version for the Raspberry Pi Pico 2 W: firmware $picoFirmware
 
 fanahcom.uf2 holds the analog machine in software, one HF32 Forth core, the USB link and the
-WiFi link (user manual, chapter 28). To load it:
+WiFi link (user manual, sections 2.6 and 11.3). To load it:
 
 1. Unplug the Pico.
 2. Hold its button BOOTSEL down, plug the USB cable in, let the button go: a drive named RP2350

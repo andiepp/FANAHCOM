@@ -9,7 +9,7 @@ Consolas. The cover shows the document's first # heading, the firmware
 from its "firmware X.Y" mention and the date of its "As of" line. Images
 are referenced relative to the Markdown file. The Markdown understood is
 the manual's own: #, ## (chapter, each on a new page), ### (numbered
-section), paragraphs, - and 1. lists (continued on indented lines), pipe
+section), #### (numbered part of a section), paragraphs, - and 1. lists (continued on indented lines), pipe
 tables (\| for a bar inside a cell), ``` code blocks, ![caption](image),
 --- (ignored) and inline **bold**, *italic*, `code` and [links](url).
 """
@@ -68,6 +68,7 @@ lead = ParagraphStyle('lead', parent=body, fontSize=10.6, leading=15, textColor=
 h2 = ParagraphStyle('h2', fontName='UI-B', fontSize=21, leading=26, textColor=NAVY, spaceAfter=4)
 h2num = ParagraphStyle('h2num', fontName='UI-L', fontSize=40, leading=44, textColor=GOLD)
 h3 = ParagraphStyle('h3', fontName='UI-B', fontSize=12.5, leading=16, textColor=NAVY, spaceBefore=12, spaceAfter=5)
+h4 = ParagraphStyle('h4', fontName='UI-B', fontSize=10.6, leading=14, textColor=NAVY, spaceBefore=9, spaceAfter=4)
 cell = ParagraphStyle('cell', fontName='UI', fontSize=8.4, leading=11, textColor=INK)
 cellhead = ParagraphStyle('cellhead', parent=cell, fontName='UI-B', textColor=colors.white)
 code = ParagraphStyle('code', fontName='Mono', fontSize=7.9, leading=10.4, textColor=INK)
@@ -320,10 +321,21 @@ def parse(md):
         if line.startswith('### '):
             flush()
             section += 1
+            part = 0
             title = '%d.%d  %s' % (chapter, section, line[4:].strip())
             p = Paragraph(title, h3)
             p.toc_kind = (1, title, key())
             story_body.append(CondPageBreak(60 * mm))
+            story_body.append(p)
+            i += 1
+            continue
+        if line.startswith('#### '):
+            flush()
+            part += 1
+            title = '%d.%d.%d  %s' % (chapter, section, part, line[5:].strip())
+            p = Paragraph(title, h4)
+            p.toc_kind = (2, title, key())
+            story_body.append(CondPageBreak(45 * mm))
             story_body.append(p)
             i += 1
             continue
@@ -382,6 +394,8 @@ def main():
                        leftIndent=0, firstLineIndent=0, spaceBefore=3),
         ParagraphStyle('toc1', fontName='UI', fontSize=9, leading=10.9, textColor=INK,
                        leftIndent=16, firstLineIndent=0),
+        ParagraphStyle('toc2', fontName='UI', fontSize=8.6, leading=10.4, textColor=QUIET,
+                       leftIndent=36, firstLineIndent=0),
     ]
     toc.dotsMinLevel = 0
     toc.tableStyle = TableStyle([

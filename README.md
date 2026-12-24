@@ -69,7 +69,7 @@ The [releases page](https://github.com/andiepp/FANAHCOM/releases) has:
 - **FANAHCOM-Board-Teensy41-1.4.zip**: the firmware for a PJRC **Teensy 4.1**, written with the
   Teensy Loader (manual section 11.2);
 - **FANAHCOM-Board-Pico2W-1.4.zip**: the firmware for a **Raspberry Pi Pico 2 W**, copied onto the
-  board like onto a USB stick (manual chapter 28);
+  board like onto a USB stick (manual sections 2.6 and 11.3);
 - **FANAHCOM-IDE-1.4-win-x64.zip**: the IDE for Windows 10/11 (64 bit, no installation, its
   own .NET runtime), with the Python package, the examples and the manual;
 - **FANAHCOM-Manual-1.4.pdf**: the user manual.
