@@ -122,7 +122,7 @@ class ManualDoc(BaseDocTemplate):
         canv.drawString(MARGIN_X, PAGE_H - 64 * mm, COVER['title'])
         canv.setFont('UI', 13)
         canv.drawString(MARGIN_X, PAGE_H - 78 * mm, 'An analog computer and 32-bit Forth cores on one board: Arty Z7-20,')
-        canv.drawString(MARGIN_X, PAGE_H - 85 * mm, 'PYNQ-Z2 or Teensy 4.1, programmed from a PC')
+        canv.drawString(MARGIN_X, PAGE_H - 85 * mm, 'PYNQ-Z2, Teensy 4.1 or Pico 2 W, programmed from a PC')
         canv.setFont('UI', 10)
         canv.setFillColor(colors.HexColor('#C9D6EA'))
         facts = []

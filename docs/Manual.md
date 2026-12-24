@@ -3,12 +3,13 @@
 FANAHCOM puts an analog computer and a digital one on a single board: an analog machine that
 recomputes its patch up to a million times a second, patched on the PC with the classic symbols,
 and beside it 32-bit Forth cores that set it up, start its runs and read its results, the way the
-hybrid installations of the 1960s paired an analog computer with a digital one. It runs on three
+hybrid installations of the 1960s paired an analog computer with a digital one. It runs on four
 platforms: in the FPGA of a Digilent Arty Z7-20 or a TUL PYNQ-Z2, or purely in software on a PJRC
-Teensy 4.1 (section 1.1). This manual covers all of it: the IDE and the analog machine, the Forth
+Teensy 4.1 or a Raspberry Pi Pico 2 W (section 1.1). This manual covers all of it: the IDE and the analog machine, the Forth
 cores and their window, Python scripts, and how the parts work together.
 
-As of 2026-12-19, for FANAHCOM 1.3.1 with firmware 2.3 (Teensy 4.1: firmware 3.1).
+As of 2026-12-24, for FANAHCOM 1.3.1 with firmware 2.3 (Teensy 4.1: firmware 3.1; Pico 2 W, newer than
+release 1.3.1: firmware 4.3).
 
 ![The patch editor with the harmonic oscillator](images/editor.png)
 
@@ -47,18 +48,19 @@ Inside, the analog machine is digital: fixed-point arithmetic, deterministic to 
 The same patch gives exactly the same numbers in SIM and on the board, so everything except the
 analog pins can be tried on the PC alone.
 
-### The three platforms
+### The four platforms
 
-FANAHCOM supports three boards. You need **one** of them; the IDE, the patches and the Forth and
-Python windows are the same for all three.
+FANAHCOM supports four boards. You need **one** of them; the IDE, the patches and the Forth and
+Python windows are the same for all four.
 
-| | Arty Z7-20 | PYNQ-Z2 | Teensy 4.1 |
-|---|---|---|---|
-| FANAHCOM runs | in the FPGA (Zynq-7020) | in the FPGA (Zynq-7020) | purely in software (Cortex-M7, 600 MHz) |
-| Frame | 1 µs (2 µs for very large patches) | as the Arty | 2 … 20 µs, by the patch's size |
-| Forth cores | two, 50 MHz | two, 50 MHz | one, simulated |
-| Pmod configurations | PmodAD1 and PmodDA2, or Pmod I2S2 | PmodAD1 and PmodDA2, or Pmod I2S2 | none |
-| Described in | this whole manual | this whole manual, with the differences in section 2.3 | section 11.2 |
+| | Arty Z7-20 | PYNQ-Z2 | Teensy 4.1 | Pico 2 W |
+|---|---|---|---|---|
+| FANAHCOM runs | in the FPGA (Zynq-7020) | in the FPGA (Zynq-7020) | purely in software (Cortex-M7, 600 MHz) | purely in software (two Cortex-M33, 150 MHz) |
+| Frame | 1 µs (2 µs for very large patches) | as the Arty | 2 … 20 µs, by the patch's size | 5 … 100 µs, by the patch's size |
+| Forth cores | two, 50 MHz | two, 50 MHz | one, simulated | one, simulated |
+| Pmod configurations | PmodAD1 and PmodDA2, or Pmod I2S2 | PmodAD1 and PmodDA2, or Pmod I2S2 | none | none |
+| Link to the PC | USB | USB | USB | USB or WiFi |
+| Described in | this whole manual | this whole manual, with the differences in section 2.3 | section 11.2 | chapter 28 |
 
 Where this manual says *the Arty*, it means the PYNQ-Z2 as well, unless section 2.3 says
 otherwise.
@@ -79,7 +81,7 @@ The boot image is the same for both. The PmodAD1 and the PmodDA2 are independent
 without the other. Never run `ja-line` with a PmodAD1 on JA, and never switch the board on with
 an I2S2 on JA.
 
-The IDE also drives a fourth board, the Trenz Electronic **MAX1000**. It is not a platform of
+The IDE also drives a fifth board, the Trenz Electronic **MAX1000**. It is not a platform of
 FANAHCOM: it runs FANACOM, the analog machine alone, without Forth (section 11.1).
 
 ### What you need
@@ -96,6 +98,7 @@ try the analog machine in SIM, the PC and the IDE are enough: no board, no modul
 | Arty Z7-20 | a Digilent **Arty Z7-20** (the Arty Z7-10 has a smaller FPGA and does not work) and a micro-USB cable to its PROG/UART port (J14) | **AMD Vitis 2023.2** (free of charge; only its programming tool is used; section 2.1) |
 | PYNQ-Z2 | a TUL **PYNQ-Z2** and a micro-USB cable to its PROG/UART port | **AMD Vitis 2023.2**, as above (section 2.3) |
 | Teensy 4.1 | a PJRC **Teensy 4.1** and a micro-USB cable | the **Teensy Loader** (free of charge; section 11.2); no Vitis |
+| Pico 2 W | a Raspberry Pi **Pico 2 W** and a micro-USB cable | nothing: the firmware is copied onto the board like onto a USB stick (section 28.2) |
 
 **3. Modules, only if you want them**, and only for the Arty Z7-20 and the PYNQ-Z2:
 
@@ -110,7 +113,7 @@ try the analog machine in SIM, the PC and the IDE are enough: no board, no modul
 | For | You need |
 |---|---|
 | Python scripts | **Python 3.9 or later with numpy** (matplotlib for the examples' plots) |
-| Looking at the scope outputs outside the PC | an oscilloscope (with XY mode for phase portraits) and an RC low-pass filter, a resistor and a capacitor, for each output used (section 10.2; on the Teensy 4.1 two in a row, section 11.2) |
+| Looking at the scope outputs outside the PC | an oscilloscope (with XY mode for phase portraits) and an RC low-pass filter, a resistor and a capacitor, for each output used (section 10.2; on the Teensy 4.1 two in a row, section 11.2; on the Pico 2 W with 100 nF, section 28.5) |
 
 For example, control experiments on a PYNQ-Z2 with real voltages take the PC, the PYNQ-Z2 with its
 cable, Vitis 2023.2, a PmodAD1 and a PmodDA2: no I2S2, no Arty, no Teensy. FANAHCOM on a Teensy
@@ -132,6 +135,7 @@ Teensy 4.1, with its firmware. The fifth file is this manual as a PDF.
 | 20 | Python scripts |
 | 21, 22 | The hybrid examples, and how the parts share the board |
 | 23 … 27 | Files and examples, keys, troubleshooting, technical data, building from the sources |
+| 28 | The Raspberry Pi Pico 2 W: firmware, pins, output filter, WiFi |
 
 Elements are named as on the panel (I1, P3, D0). Forth words and file names are set in
 `code`. MU is the machine unit, the analog machine's ±1 (section 4.1). The board's serial port
@@ -141,7 +145,7 @@ under *Ports*.
 ## Putting FANAHCOM onto the board
 
 This chapter is for the two FPGA boards: sections 2.1 and 2.2 describe the Arty Z7-20, section 2.3
-what differs on the PYNQ-Z2. The Teensy 4.1 is loaded as section 11.2 says; sections 2.4 and 2.5,
+what differs on the PYNQ-Z2. The Teensy 4.1 is loaded as section 11.2 says, the Pico 2 W as section 28.2 does; sections 2.4 and 2.5,
 the IDE, are for all three.
 
 The board starts FANAHCOM from its QSPI flash. The boot image `BOOT.bin` holds the FPGA design
@@ -618,7 +622,7 @@ patch, and its symbol appears in the patch editor where there is room.
 ## The board's inputs and outputs
 
 This chapter is for the Arty Z7-20 and, with the differences in section 2.3, the PYNQ-Z2; the
-Teensy 4.1's pins are in section 11.2. No module is needed for the analog inputs and the scope
+Teensy 4.1's pins are in section 11.2, the Pico 2 W's in section 28.4. No module is needed for the analog inputs and the scope
 outputs; header JA takes either a Pmod I2S2 (section 10.5) or a PmodAD1 (section 10.6).
 
 The analog inputs, the shield pins IO0 … IO7, the switches, buttons and LEDs, the
@@ -772,7 +776,8 @@ in IC with nothing loaded.
 ## The MAX1000 and the Teensy 4.1
 
 Two boards smaller than the Arty Z7-20 and the PYNQ-Z2. The PJRC **Teensy 4.1** is FANAHCOM's third
-platform: the analog machine and one Forth core, purely in software (section 11.2). The Trenz
+platform: the analog machine and one Forth core, purely in software (section 11.2). The fourth, the
+Raspberry Pi Pico 2 W, has a chapter of its own (chapter 28). The Trenz
 Electronic **MAX1000** is not a platform of FANAHCOM, but the IDE drives it too: it runs FANACOM,
 the analog machine alone (section 11.1).
 
@@ -3571,8 +3576,9 @@ The IDE's and the board's problems first, then the Forth cores'.
 | The IDE cannot connect | The board has not booted FANAHCOM (LD0 dark): check JP4 (QSPI) and the flash (chapter 2). Or another program has the board's serial port: close it. |
 | The Machine menu has no *Forth window* | The IDE is not connected to a FANAHCOM board: **Machine → Board on COMx** first. A board running FANACOM has no Forth cores. |
 | Turning a potentiometer does nothing on the board | It is a digital potentiometer (FORTH on its symbol): Forth sets it (chapter 12). Load the patch again to give it the panel's value. |
-| The patch is too big for the board | The status line says what is missing. The MAX1000 has half the Arty's elements, the Teensy 4.1 no switches, buttons or line in and out (chapter 11). |
+| The patch is too big for the board | The status line says what is missing. The MAX1000 has half the Arty's elements, the Teensy 4.1 no switches, buttons or line in and out (chapter 11), the Pico 2 W only three analog inputs (chapter 28). |
 | The Teensy Loader asks to press the button | Press the white button on the Teensy: it starts the loader whatever the firmware does (section 11.2). |
+| Anything with the Pico 2 W or its WiFi | Section 28.8. |
 | A script stops with `FanahcomError` | The reason is in the message: an element not on the panel, a value outside its limits, or a patch with changes not saved in the IDE (`b.load` does not replace it). |
 | A script does not find the IDE | Start it from the Python window, or let `Board.connect()` start the IDE's program without a window; a terminal needs the package from the IDE's `python` folder (chapter 20). |
 | The analog outputs show a fast square wave | They are pulse streams: put the RC low-pass at each pin (section 10.2). |
@@ -3619,7 +3625,7 @@ In the **Forth cores**:
 
 | Property | Value |
 |---|---|
-| Platforms | Digilent Arty Z7-20 and TUL PYNQ-Z2 (both Zynq-7020), the values below; PJRC Teensy 4.1 (in software, section 11.2) |
+| Platforms | Digilent Arty Z7-20 and TUL PYNQ-Z2 (both Zynq-7020), the values below; PJRC Teensy 4.1 (in software, section 11.2); Raspberry Pi Pico 2 W (in software, chapter 28) |
 | **Analog machine** | |
 | Engine clock | 200 MHz (MAX1000: 100 MHz) |
 | Frame | 1 µs (1 MHz), 2 µs for very large patches, exact to the crystal |
@@ -3657,12 +3663,13 @@ In the **Forth cores**:
 | Python package `fanahcom` | 1.3.1 |
 | Analog machine | FANACOM 1.3.1 (Arty Z7-20), with the hybrid link; the MAX1000's accelerometer from FANACOM 1.4 |
 | Teensy 4.1 firmware | 3.1: the analog machine in software, one Forth core, the stream and the board's LED; the hello says wrapper 2.2, firmware 3.1 |
+| Pico 2 W firmware | 4.3 (newer than release 1.3.1): the analog machine in software, one Forth core, WiFi; the hello says wrapper 2.1, firmware 4.3 |
 | Forth | ZYNQ-DualCore-FORTH32 4.2.1, with the machine's words |
 
 Limits of this version:
 
-- The Teensy 4.1 has one Forth core and no Pmod modules, switches or buttons (section 11.2). The
-  MAX1000, which the IDE also drives, runs FANACOM, without Forth and digital inputs (section 11.1).
+- The Teensy 4.1 has one Forth core and no Pmod modules, switches or buttons (section 11.2), nor has the
+  Pico 2 W, which also has no stream (chapter 28). The MAX1000, which the IDE also drives, runs FANACOM, without Forth and digital inputs (section 11.1).
 - Header JA takes the PmodAD1 or the Pmod I2S2, not both at a time (section 1.1).
 - A script's fast loop suits digital inputs and digital potentiometers (one word
   each); any other setting gives the board the whole panel again, a few times a
@@ -3695,6 +3702,7 @@ from ZYNQ-DualCore-FORTH32 4.2.1) and `hybrid` (what joins them). The README lis
 - the Teensy 4.1's firmware: arduino-cli with PJRC's Teensy platform 1.62,
   `mcu/teensy41/build.ps1 -Cli <arduino-cli> [-Port COMx]` (it builds the Forth kernel with Python 3
   first; design/mcu-port.md describes the port);
+- the Pico 2 W's firmware: section 28.2 (design/pico2w-results.md describes the port);
 - this manual: `python tools/Build-Manual.py` (Python 3 with ReportLab);
 - the tests: the IDE's and engine's unit tests, the firmware's PC tests, the hybrid link and the
   Forth words against the engine's RTL (`hybrid/sim`), the Forth regression (RTL against the
@@ -3705,4 +3713,196 @@ from ZYNQ-DualCore-FORTH32 4.2.1) and `hybrid` (what joins them). The README lis
 
 FANAHCOM is an original design. Its look follows the general style of classic analog computers;
 no manufacturer's names, marks or panel layouts are copied. Arty, Pmod and Zynq are trademarks of
-their owners; MAX 10 and Quartus of Intel; MAX1000 of Trenz Electronic.
+their owners; MAX 10 and Quartus of Intel; MAX1000 of Trenz Electronic; Raspberry Pi of Raspberry Pi Ltd.
+
+## The Raspberry Pi Pico 2 W
+
+The Raspberry Pi **Pico 2 W** is FANAHCOM's smallest platform: a board of 21 mm × 51 mm that computes
+the full analog machine and one Forth core purely in software, and that the IDE reaches by USB or by
+**WiFi**. This chapter has everything that differs from the other boards; the rest of the manual
+applies as it does to the Teensy 4.1.
+
+The Pico 2 W is newer than release 1.3.1: until the next release, its firmware and an IDE that knows
+it are built from the sources (section 28.2).
+
+### The board at a glance
+
+The processor, an RP2350, has two Arm Cortex-M33 cores at 150 MHz. One computes nothing but the analog
+frames, with the same numbers as the Arty, bit for bit; the other has the Forth core, USB and WiFi,
+so none of them delays a frame.
+
+| | Arty Z7-20 | Pico 2 W |
+|---|---|---|
+| Analog machine | the full machine, in the FPGA | the full machine (16 integrators, 32 summers, …), in software |
+| Frame | 1 or 2 µs | 5, 10, 20, 50 or 100 µs, chosen from the patch's size; all examples that fit run at 10 µs |
+| Forth | two HF32 cores at 50 MHz | one HF32 core, simulated |
+| Digital inputs D0 … D7, digital potentiometers | yes | yes |
+| Analog inputs | A0 … A8 | A0 … A2 |
+| Scope outputs, comparator pins | IO0 … IO3, IO4 … IO7 | four PWM outputs, four pins (section 28.4) |
+| Switches, buttons, LEDs | yes | no |
+| Pmod modules | PmodAD1, PmodDA2, Pmod I2S2 | none |
+| Capture, startup patch | yes | yes |
+| Stream | yes | no: in manual OP the scope shows captured sweeps |
+| Link | USB serial | USB or WiFi, one PC at a time |
+
+Every example fits except *Switch, lag and LED*, *FANAHCOM: line in through a 1 kHz filter* and
+*MAX1000: tilt the board*, which need parts this board does not have. **Machine → SIM as Pico 2 W**
+computes the same machine on the PC, without a board.
+
+You need a Pico 2 W (the Pico W and the Pico 2 without W do not work with this firmware) and a
+micro-USB cable **with data lines**; some charging cables have none. For signals at the pins the board
+needs its two pin headers, sold with it as *Pico 2 WH* or to be soldered.
+
+### Loading the firmware
+
+The firmware is one file, `fanahcom.ino.uf2`. The Pico needs no programming tool: it shows up as a USB
+drive, and the file is copied onto it.
+
+1. Unplug the Pico.
+2. Hold its button **BOOTSEL** down, plug the USB cable in, then let the button go. A drive named
+   **RP2350** appears in the Windows Explorer.
+3. Copy `fanahcom.ino.uf2` onto that drive. The drive disappears after a few seconds: the board has
+   restarted and runs FANAHCOM.
+
+A newer version is loaded the same way. The stored WiFi network, the startup patch and the saved Forth
+source stay in the flash.
+
+**Building the file.** It needs arduino-cli with the board package *Raspberry Pi Pico/RP2040/RP2350*
+by Earle F. Philhower (6.5.0), and Python 3 for the Forth kernel. In the repository's folder:
+
+```
+powershell -File mcu/pico2w/build.ps1 -Cli <arduino-cli.exe>
+```
+
+The file is then in `mcu/build/pico2w-fanahcom`. With `-Drive X:`, the letter of the drive RP2350, the
+script copies it onto the board as well. Chapter 27 lists how the IDE is built.
+
+### Connecting by USB
+
+**Machine → Board on** the Pico's serial port (the Windows Device Manager lists it under *Ports* as a
+USB serial device). The status line shows the Pico 2 W, and the palette, the rack and the frames switch
+to its machine. **Machine → Forth window** opens the window with its one core.
+
+### The pins
+
+All signals are at 0 … 3.3 V. **Never put more than 3.3 V or a negative voltage on a pin.** The names
+GP0 … GP28 are printed on the board's underside; the *physical* pins 1 … 40 are counted from the USB
+connector, down the left side and up the right side, seen from above. The two numbers differ: GP2, for
+example, is physical pin 4.
+
+| Element | Name | Physical pin | What it does |
+|---|---|---|---|
+| Scope channel A | GP2 | 4 | PWM at 146.5 kHz, 10 bits: needs the filter of section 28.5 |
+| Scope channel B | GP3 | 5 | the same |
+| Scope channel C | GP4 | 6 | the same |
+| Scope channel D | GP5 | 7 | the same |
+| Ground for the outputs | GND | 3 or 8 | the oscilloscope's ground |
+| Comparator C1 | GP6 | 9 | high (3.3 V) when the comparator's control c was ≥ 0 |
+| Comparator C2 | GP7 | 10 | the same |
+| Comparator C3 | GP8 | 11 | the same |
+| Comparator C4 | GP9 | 12 | the same |
+| Analog input A0 | GP26 | 31 | 0 V = −1 MU, 1.65 V = 0, 3.3 V = +1 MU |
+| Analog input A1 | GP27 | 32 | the same |
+| Analog input A2 | GP28 | 34 | the same |
+| Ground for the inputs | AGND | 33 | the analog ground, between A1 and A2 |
+
+Each input is converted 125,000 times a second with 12 bits, and the patch takes the latest value at
+every frame. An input with nothing connected does not read 0: it floats. A potentiometer of 10 kΩ
+between 3V3(OUT), physical pin 36, and AGND, its slider on A0, makes a simple hand control over the
+whole range.
+
+### The output filter
+
+The scope outputs are not voltages yet but fast pulses, 146,500 a second, whose width follows the
+signal: on an oscilloscope the bare pin shows a 3.3 V square wave with wobbling edges. A resistor and a
+capacitor at each output you use turn the pulses into the voltage:
+
+```
+GP2 (physical pin 4) ----[ 1 kΩ ]----+---- to the oscilloscope
+                                     |
+                                  [ 100 nF ]
+                                     |
+GND (physical pin 3) ----------------+---- the oscilloscope's ground
+```
+
+| Value | Voltage after the filter |
+|---|---|
+| −1.25 MU | 0 V |
+| −1 MU | 0.33 V |
+| 0 MU | 1.65 V |
+| +1 MU | 2.97 V |
+| +1.25 MU | 3.3 V |
+
+The capacitor is a choice between a smooth and a fast output (the figures are calculated):
+
+| Capacitor, with 1 kΩ | Passes signals up to | Ripple that stays, about | Good for |
+|---|---|---|---|
+| 100 nF | 1.6 kHz | 0.06 V | signals up to some 100 Hz; start with this one |
+| 10 nF | 16 kHz | 0.6 V | faster signals; the trace is rough |
+
+This differs from the Arty, whose pulses are much faster and need only 10 nF (section 10.2). For a
+phase portrait, set the oscilloscope to XY with a filter each at channels A and B.
+
+### WiFi
+
+By WiFi the IDE, the Forth window and the Python window work as over the cable, and the Pico needs only
+a power supply, such as a USB charger. The radio is off until a network is stored on the board, which
+is done once, **over USB**. The network must be on **2.4 GHz** with **WPA2**; the PC may be on the
+router's cable or on its WiFi, but in the same network.
+
+1. Connect the Pico by USB (section 28.3), then choose **Machine → Pico 2 W by WiFi …**.
+2. Type the network's name exactly as the router shows it, capital letters included, and its password.
+   Press Enter or **Save on the board**.
+3. Wait until the text at the top says *The board is in "…" at …*: this is the board's address, and
+   the dialog takes it over below.
+4. Click **Connect**. The USB cable can now be unplugged from the PC and go into a charger; the board
+   restarts and joins the network by itself within seconds.
+
+![The WiFi dialog, with example values](images/pico-wifi.png)
+
+Later, **Machine → Pico 2 W by WiFi …** and **Connect** are enough: the IDE remembers the address. A
+router may give the board another one some day; the name `fanahcom-pico.local` finds it in most
+networks. **Forget the network**, over USB, deletes the network and its password from the board and
+turns the radio off.
+
+**Who has the board.** One PC at a time. A second one is refused while the first is active, and the USB
+cable goes first: as soon as a program uses the board's serial port, the WiFi connection ends. After 3
+seconds without traffic on the cable the board accepts WiFi again.
+
+**Speed.** The analog frames are not affected: with the radio under load, no frame was late in 14,000
+run starts. A single request takes about 3 ms instead of 0.3 ms over USB; the display and the Forth
+window do not show the difference, a Python script with many single requests does.
+
+**Security.** The connection has no password of its own: everyone in the network can use the board and
+change what it stores, except its WiFi settings, which it takes over USB only. The board keeps the
+network's password unencrypted in its flash and never sends it back, but whoever holds the board could
+read it. Use it in a network you trust, and *Forget the network* before giving the board away.
+
+### Forth and running without a PC
+
+The notes on *Forth on one core* in section 11.2 apply here as well: the words of the analog machine
+and the timing words act on the Pico; the words for the Arty's own LEDs, pins, PWM and serial
+interfaces run, but reach no pin; there is no second core. The board view shows the Arty's shield and
+no live state.
+
+**Machine → Store this patch on the board** works as in section 10.7: the Pico then computes the patch
+at every power-up, from a charger or a battery pack, with its scope outputs and comparator pins. The
+saved Forth source, up to 65,520 bytes, is kept in the flash too.
+
+If the firmware ever stops for 4 seconds, a watchdog restarts the board; connect again.
+
+### If something does not work
+
+| Symptom | Cause and remedy |
+|---|---|
+| No drive RP2350 appears | BOOTSEL was not held down while the cable was plugged in, or the cable has no data lines. |
+| No serial port after loading | Unplug the board and plug it in again without BOOTSEL. |
+| The IDE has no *Pico 2 W by WiFi …* | It is release 1.3.1 or older (section 28.2). |
+| The scope outputs show a square wave | The filter is missing (section 28.5). |
+| No signal at an output | Count the pins again: GP2 is physical pin 4, not 2. The scope channel must be on in the IDE. |
+| A trace with a thick, rough line | The capacitor is too small: 100 nF instead of 10 nF. |
+| *The board does not find "…"* | The name is misspelled (capital letters count), the network is on 5 GHz only, or it is too far away. |
+| *"…" refused the board* | Probably a wrong password: type it again. |
+| *the name … is unknown in this network* | The network does not pass the board's name on: use the address the dialog shows over USB. |
+| *nothing at … answers* | The board has no power, or it has another address now: the dialog shows it over USB. |
+| A message that the board takes one PC at a time | Another PC, or a program on the USB cable, has the board: close it there and wait 3 seconds. |
