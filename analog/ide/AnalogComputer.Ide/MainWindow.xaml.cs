@@ -654,9 +654,9 @@ public partial class MainWindow : Window
             : s.Speed >= 0.98
             ? $"{SimName} · {RateText(table)} · real time"
             : string.Create(CultureInfo.InvariantCulture, $"{SimName} · {s.Speed:0.00}× real time");
-        bool teensy = board?.Profile.Engine == EngineKind.Software;
+        bool software = board?.Profile.Engine == EngineKind.Software, teensy = board?.Profile == BoardProfile.Teensy41;
         MachineText.ToolTip = board is not null
-            ? $"The {(teensy ? "software" : "FPGA")} engine on the {board.Info?.BoardName ?? "board"}, firmware {board.Info?.FirmwareText}, engine clock {board.Info?.ClockHz / 1e6:0} MHz" +
+            ? $"The {(software ? "software" : "FPGA")} engine on the {board.Info?.BoardName ?? "board"}, firmware {board.Info?.FirmwareText}, engine clock {board.Info?.ClockHz / 1e6:0} MHz" +
               (board.OutsideWorld && teensy
                   ? "\nAnalog inputs A0..A8 on pins 14, 15, 16, 17, 22, 24, 25, 40, 41 (1.65 V = 0, 0..3.3 V = -1..+1)," +
                     "\nscope channels A..D as PWM on pins 2..5 (after an RC filter 1.65 V = 0, 1.32 V per unit), comparators C1..C4 on pins 28..31"
@@ -694,7 +694,8 @@ public partial class MainWindow : Window
         MachineMenu.Items.Clear();
         // SIM computes as either board's machine: its size and frames, bit for bit (design 4.12)
         foreach (var (profile, key, what) in new[] { (BoardProfile.ArtyZ7, "_SIM", "the full machine"), (BoardProfile.Max1000, "S_IM", "the small machine"),
-                                                     (BoardProfile.Teensy41, "SI_M", "the full machine with one LED, 2 … 20 µs frames") })
+                                                     (BoardProfile.Teensy41, "SI_M", "the full machine with one LED, 2 … 20 µs frames"),
+                                                     (BoardProfile.Pico2W, "SIM", "the full machine with three inputs, 5 … 100 µs frames") })
         {
             var simItem = new MenuItem { Header = $"{key} as {profile.Name} – {what} on this PC", IsCheckable = true, IsChecked = board is null && doc.Profile == profile };
             simItem.Click += (_, _) =>

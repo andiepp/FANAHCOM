@@ -1,8 +1,8 @@
 namespace AnalogComputer.Engine;
 
 /// <summary>
-/// The element table as the Teensy 4.1's software engine holds it (design/mcu-port.md 4.5): FANACOM's
-/// model in C, in a timer interrupt. An element list in the model's order and a term list, both in two
+/// The element table as the software engine of the Teensy 4.1 and the Pico 2 W holds it (design/mcu-port.md
+/// 4.5): FANACOM's model in C. An element list in the model's order and a term list, both in two
 /// banks, like the serial engine's (<see cref="SerialImage"/>) but with words wide enough for the full
 /// machine. Gains, generators and function tables are at the Arty's addresses, two banks of each; the
 /// rest of the register map is the Arty's (<see cref="HardwareImage"/>).
@@ -17,39 +17,14 @@ public static class SoftwareImage
     public const int MaxTerms = 512;
     public const int MaxTermsPerElement = 1023;
 
-    /// <summary>The processor's clock: the frame's period and the clocks the board reports count in it.</summary>
-    public const double ClockHz = 600e6;
-
-    // The cost model, measured on the board in stage 1 (design/mcu-results.md, section 3), in clocks
-    public const int FrameOverhead = 36;
-    public const int TermClocks = 10;
-
-    /// <summary>The frame's interrupt beyond the engine's own work: entering and leaving it, an ADC conversion
-    /// into its slot, the comparator pins, the capture (stage 3: about 370 measured, design/mcu-results.md 9).</summary>
-    public const int InterruptClocks = 450;
-
-    /// <summary>The share of each period the engine may take: the rest is the Forth core's, USB's and the firmware's.</summary>
-    public const double Share = 0.8;
-
-    public static int ElementClocks(OpKind kind) => kind switch
-    {
-        OpKind.Summer => 73,
-        OpKind.Integrator => 90,
-        OpKind.Multiplier => 70,
-        OpKind.Function => 82,
-        OpKind.Comparator => 77,
-        OpKind.Scale => 98,
-        _ => 99,      // generator
-    };
-
-    /// <summary>The engine's own clocks for a frame of the table, by the cost model (what the board's
+    /// <summary>The engine's own clocks for a frame of the table, by the board's cost model (what the board's
     /// ReadLastClocks shows, within a few per cent).</summary>
-    public static int WorkClocks(Table t) =>
-        FrameOverhead + TermClocks * t.Terms.Length + t.Entries.Sum(e => ElementClocks(e.Kind));
+    public static int WorkClocks(Table t, SoftwareCost cost) =>
+        (int)Math.Round(cost.Frame + cost.Term * t.Terms.Length + t.Entries.Sum(e => cost.Element(e.Kind)));
 
-    /// <summary>The clocks the table needs of a period: its work and the interrupt, with the reserve for
-    /// the rest of the firmware (<see cref="Share"/>). A frame fits when this is at most the period.</summary>
-    public static int FrameClocks(Table t) => (int)Math.Ceiling((WorkClocks(t) + InterruptClocks) / Share);
+    /// <summary>The clocks the table needs of a period: its work and the overhead, with the reserve for the rest
+    /// of the firmware (<see cref="SoftwareCost.Share"/>). A frame fits when this is at most the period.</summary>
+    public static int FrameClocks(Table t, SoftwareCost cost) => (int)Math.Ceiling((WorkClocks(t, cost) + cost.Overhead) / cost.Share);
 
     /// <summary>An element: [7:0] output slot, [10:8] kind, [14:11] unit, [24:15] first term, [34:25] terms,
     /// [44:35] split (an integrator's IC terms).</summary>
@@ -120,6 +95,39 @@ public static class SoftwareImage
         return w;
     }
 
-    public static string Describe(Table t) =>
-        $"{t.Entries.Length} elements, {t.Terms.Length} terms; about {WorkClocks(t)} clocks a frame on the software engine";
+    public static string Describe(Table t, SoftwareCost cost) =>
+        $"{t.Entries.Length} elements, {t.Terms.Length} terms; about {WorkClocks(t, cost)} clocks a frame on the software engine";
+}
+
+/// <summary>What a frame costs on a processor that runs the software engine, in its clocks, measured on the board
+/// (least squares over the benchmark's tables).</summary>
+/// <param name="ClockHz">The processor's clock: the frame's period and the clocks the board reports count in it.</param>
+/// <param name="Frame">Every frame.</param>
+/// <param name="Term">Every input term.</param>
+/// <param name="Overhead">A frame beyond the engine's own work: pacing, the capture, the outside world.</param>
+/// <param name="Share">The share of each period the engine may take.</param>
+public sealed record SoftwareCost(
+    double ClockHz, double Frame, double Term,
+    double Summer, double Integrator, double Multiplier, double Function, double Comparator, double Scale, double Generator,
+    double Overhead, double Share)
+{
+    /// <summary>The Teensy 4.1 (design/mcu-results.md, sections 3 and 9). Its overhead is the frame's interrupt; a
+    /// fifth of each period stays for the Forth core, USB and the firmware.</summary>
+    public static SoftwareCost Teensy41 { get; } = new(600e6, 36, 10, 73, 90, 70, 82, 77, 98, 99, Overhead: 450, Share: 0.8);
+
+    /// <summary>The Raspberry Pi Pico 2 W (design/pico2w-results.md): one of its two cores has the engine alone, so
+    /// the reserve only covers the model's error. The overhead is the longest frame's, a run's first: up to 343
+    /// clocks beyond the model's work, and the pacing.</summary>
+    public static SoftwareCost Pico2W { get; } = new(150e6, 97, 16.5, 63, 110, 61, 84, 52, 48, 115, Overhead: 400, Share: 0.97);
+
+    public double Element(OpKind kind) => kind switch
+    {
+        OpKind.Summer => Summer,
+        OpKind.Integrator => Integrator,
+        OpKind.Multiplier => Multiplier,
+        OpKind.Function => Function,
+        OpKind.Comparator => Comparator,
+        OpKind.Scale => Scale,
+        _ => Generator,
+    };
 }

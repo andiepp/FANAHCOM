@@ -4,34 +4,39 @@ using Xunit.Abstractions;
 
 namespace AnalogComputer.Panel.Tests;
 
-/// <summary>The Teensy 4.1's profile (design/mcu-port.md 4.4, 4.5): the full machine on the software engine,
-/// frames from the cost model of stage 1, its own table words.</summary>
+/// <summary>The profiles of the Teensy 4.1 (design/mcu-port.md 4.4, 4.5) and the Pico 2 W (design/pico2w-results.md):
+/// the full machine on the software engine, frames from each board's cost model, their own table words.</summary>
 public class SoftwareProfileTests(ITestOutputHelper output)
 {
     private static readonly BoardProfile Teensy = BoardProfile.Teensy41;
 
-    [Fact]
-    public void EveryExampleForAnyBoardGetsAFrameTheCostModelFits()
+    private static readonly BoardProfile Pico = BoardProfile.Pico2W;
+
+    [Theory]
+    [InlineData("Teensy 4.1")]
+    [InlineData("Pico 2 W")]
+    public void EveryExampleForAnyBoardGetsAFrameTheCostModelFits(string board)
     {
+        var profile = BoardProfile.All.Single(p => p.Name == board);
         foreach (var ex in ExampleLibrary.All.Where(x => x.Board is null))
         {
             var doc = ex.Build();
-            doc.Profile = Teensy;
+            doc.Profile = profile;
             var (table, error) = PanelCompiler.Build(doc);
-            // the bare Teensy has no switches, buttons, RGB LEDs or line in/out: such a patch is refused
+            // the bare board has no switches, buttons, RGB LEDs or line in/out: such a patch is refused
             if (doc.Elements.Any(e => e.Kind is ElementKind.Switch or ElementKind.Button or ElementKind.Led or ElementKind.LineIn or ElementKind.LineOut))
             {
-                Assert.True(table is null, $"{ex.Title}: should not fit the bare Teensy");
+                Assert.True(table is null, $"{ex.Title}: should not fit the bare {board}");
                 output.WriteLine($"{ex.Title,-45} refused: {error}");
                 continue;
             }
             Assert.True(table is not null, $"{ex.Title}: {error}");
-            int clocks = Teensy.FrameClocks(table!);
-            output.WriteLine($"{ex.Title,-45} {table!.Formats.FrameSeconds * 1e6,3:0} µs  {clocks,5} clocks  {SoftwareImage.Describe(table)}");
-            Assert.InRange(clocks, 1, Teensy.PeriodClocks(table));
+            int clocks = profile.FrameClocks(table!);
+            output.WriteLine($"{ex.Title,-45} {table!.Formats.FrameSeconds * 1e6,3:0} µs  {clocks,5} clocks  {SoftwareImage.Describe(table, profile.Cost!)}");
+            Assert.InRange(clocks, 1, profile.PeriodClocks(table));
             // the shortest frame the patch fits: a shorter one would not hold it
-            int k = Array.IndexOf(Teensy.FrameChoices, table.Formats.FrameSeconds);
-            Assert.True(k == 0 || clocks > Teensy.FrameChoices[k - 1] * SoftwareImage.ClockHz, ex.Title);
+            int k = Array.IndexOf(profile.FrameChoices, table.Formats.FrameSeconds);
+            Assert.True(k == 0 || clocks > profile.FrameChoices[k - 1] * profile.ClockHz, ex.Title);
         }
     }
 
@@ -83,6 +88,21 @@ public class SoftwareProfileTests(ITestOutputHelper output)
         Assert.False((stage5 with { ProfileId = 0 }).CanStream);
         Assert.Equal(1, Teensy.LedMaps);
         Assert.Equal(0, Teensy.KeyMaps);
+    }
+
+    [Fact]
+    public void TheHelloNamesThePico()
+    {
+        var info = new BoardInfo(BoardInfo.ExpectedId, 0x00010000, 150_000_000, 0x00040000, 4096, 8192, BoardInfo.Pico2WProfile);
+        Assert.Same(Pico, info.Profile);
+        Assert.Equal("Pico 2 W", info.BoardName);
+        Assert.Equal("PICO 2 W", BoardSupport.BoardName(Pico));
+        // wrapper level 1.0, the engine only; its later levels mean what the Teensy's do
+        Assert.False(info.CanStorePatch || info.IsHybrid || info.CanStream || info.HasBoardSupport);
+        Assert.True((info with { WrapperVersion = HardwareImage.OutsideWorldVersion }).CanStorePatch);
+        Assert.True((info with { WrapperVersion = HardwareImage.TeensyForthVersion }).IsHybrid);
+        Assert.True((info with { WrapperVersion = HardwareImage.TeensyBoardVersion }).CanStream);
+        Assert.Equal((3, 0, 0), (Pico.AnalogInputs, Pico.KeyMaps, Pico.LedMaps));
     }
 
     [Fact]

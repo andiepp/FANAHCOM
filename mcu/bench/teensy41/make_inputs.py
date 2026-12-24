@@ -8,7 +8,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
-SRC = os.path.join(HERE, 'bench', 'src')
+SRC = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, 'bench', 'src')   # the Pico 2 W's build gives its own
 sys.path.insert(0, os.path.join(ROOT, 'forth', 'tools'))
 import hf32  # noqa: E402
 

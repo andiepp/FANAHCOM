@@ -308,7 +308,7 @@ and the name table as files in the 8 MB beside the program.
 | # | Question | State |
 |---|---|---|
 | M0 | Board | **decided by the user 2026-12-15:** Teensy 4.1 |
-| M1 | Which boards | **decided by the user 2026-12-15:** the Teensy 4.1 only; the Pico W and Pico 2 W were compared (section 2) and are not pursued |
+| M1 | Which boards | **decided by the user 2026-12-15:** the Teensy 4.1 only; the Pico W and Pico 2 W were compared (section 2) and are not pursued. *2026-12-24: the user took up the Pico 2 W again; benchmark in design/pico2w-results.md* |
 | M2 | Engine | proposal, confirmed by stage 1: a C translation of `Engine.cs` (semi-implicit pass only), bit-exact; `EngineKind.Software` with the measured cost model; its own table words (`SoftwareImage`), as the serial engine's cannot hold the full machine |
 | M3 | Forth | **decided by the user 2026-12-15:** one Forth core; proposal for the form: the HF32 simulator in C running the unchanged kernel image (5.1, 5.4) |
 | M4 | Host link | proposal: USB serial with the multiplexed protocol of design 3.5; firmware line 3.0; Ethernet later |

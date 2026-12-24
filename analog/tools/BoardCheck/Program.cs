@@ -682,12 +682,12 @@ static class MachineCheck
             Check(b.Fault is null && !b.Lost, $"manual OP, potentiometer {pot.Name} turned to {pot.Setting:0.###}: fault {b.Fault ?? "none"}");
         }
 
-        // a patch for a longer frame (2 µs on the Arty, 5 µs on the MAX1000 and the Teensy): the board's period follows, machine time stays right
+        // a patch for a longer frame (2 µs on the Arty, 5 µs on the MAX1000 and the Teensy, 10 µs on the Pico 2 W): the board's period follows, machine time stays right
         var chain = NewDoc();
         chain.Add(ElementType.Reference, 0, 0);
         chain.Add(ElementType.Integrator, 100, 0);
         chain.Connect("R1", "I1", "in1");
-        int chainLength = profile.Engine == EngineKind.Parallel ? 24 : 16;
+        int chainLength = profile.Engine == EngineKind.Parallel ? 24 : profile == BoardProfile.Pico2W ? 8 : 16;
         for (int k = 1; k <= chainLength; k++)
         {
             chain.Add(ElementType.Summer, 100 * k, 200);

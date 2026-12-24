@@ -36,6 +36,15 @@ forth/app/*.exe
 mcu/bench/bench_tables.h
 mcu/bench/teensy41/bench/src/*
 !mcu/bench/teensy41/bench/src/hf32_config.h
+mcu/bench/pico2w/bench/src/*
+!mcu/bench/pico2w/bench/src/hf32_config.h
+!mcu/bench/pico2w/bench/src/engine_ram.c
+!mcu/bench/pico2w/bench/src/hf32_ram.c
 mcu/teensy41/fanahcom/src/*
 !mcu/teensy41/fanahcom/src/ac_config.h
 !mcu/teensy41/fanahcom/src/hf32_config.h
+mcu/pico2w/fanahcom/src/*
+!mcu/pico2w/fanahcom/src/link_config.h
+!mcu/pico2w/fanahcom/src/ram_code.h
+!mcu/pico2w/fanahcom/src/engine_ram.c
+!mcu/pico2w/fanahcom/src/machine_ram.c

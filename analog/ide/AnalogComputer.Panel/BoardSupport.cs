@@ -15,7 +15,7 @@ public static class BoardSupport
     public static string BoardName(BoardProfile profile) => profile.Engine switch
     {
         EngineKind.Serial => "MAX1000",
-        EngineKind.Software => "TEENSY 4.1",
+        EngineKind.Software => profile.Name.ToUpperInvariant(),
         _ => "ARTY Z7",
     };
 

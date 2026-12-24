@@ -2,7 +2,7 @@ namespace AnalogComputer.Engine;
 
 /// <summary>How a board's engine works through the table: the Arty's pair stream on two MAC lanes with a
 /// scheduler (design 4.8), the MAX 10's serial engine, one element after the other (design 4.12), or the
-/// Teensy 4.1's software engine, the model in C in a timer interrupt (design/mcu-port.md).</summary>
+/// software engine of the Teensy 4.1 and the Pico 2 W, the model in C (design/mcu-port.md).</summary>
 public enum EngineKind { Parallel, Serial, Software }
 
 /// <summary>
@@ -17,6 +17,7 @@ public enum EngineKind { Parallel, Serial, Software }
 /// <param name="ClockHz">The engine's clock.</param>
 /// <param name="CaptureSamples">Samples per scope channel in the capture.</param>
 /// <param name="MaxSlots">Value slots of the engine.</param>
+/// <param name="Cost">The software engine's cost model on this board; null on the others.</param>
 public sealed record BoardProfile(
     string Name,
     EngineKind Engine,
@@ -24,7 +25,8 @@ public sealed record BoardProfile(
     double[] FrameChoices,
     double ClockHz,
     int CaptureSamples,
-    int MaxSlots)
+    int MaxSlots,
+    SoftwareCost? Cost = null)
 {
     /// <summary>The Digilent Arty Z7-20 (Zynq-7020): the full machine, 1 or 2 µs frames at 200 MHz.</summary>
     public static BoardProfile ArtyZ7 { get; } = new("Arty Z7-20", EngineKind.Parallel, Capacity.Default,
@@ -41,10 +43,17 @@ public sealed record BoardProfile(
     /// lamp LED0; no switches, buttons, RGB LEDs, line in/out or Pmod converters (design/mcu-port.md 7).</summary>
     public static BoardProfile Teensy41 { get; } = new("Teensy 4.1", EngineKind.Software,
         Capacity.Default with { Switches = 0, Buttons = 0, Leds = 0, Lamps = 1, LineIns = 0, LineOuts = 0, PmodIns = 0, PmodOuts = 0 },
-        [2e-6, 5e-6, 10e-6, 20e-6], SoftwareImage.ClockHz, HardwareImage.CaptureSamples, HardwareImage.MaxSlots);
+        [2e-6, 5e-6, 10e-6, 20e-6], SoftwareCost.Teensy41.ClockHz, HardwareImage.CaptureSamples, HardwareImage.MaxSlots, SoftwareCost.Teensy41);
+
+    /// <summary>The Raspberry Pi Pico 2 W (RP2350, 150 MHz): the full machine on the software engine, 5 to 100 µs
+    /// (design/pico2w-results.md). The bare board: three analog inputs (A0 … A2), no switches, buttons, LEDs (its
+    /// own is on the wireless chip), line in/out or Pmod converters.</summary>
+    public static BoardProfile Pico2W { get; } = new("Pico 2 W", EngineKind.Software,
+        Capacity.Default with { Inputs = 3, Switches = 0, Buttons = 0, Leds = 0, Lamps = 0, LineIns = 0, LineOuts = 0, PmodIns = 0, PmodOuts = 0 },
+        [5e-6, 10e-6, 20e-6, 50e-6, 100e-6], SoftwareCost.Pico2W.ClockHz, HardwareImage.CaptureSamples, HardwareImage.MaxSlots, SoftwareCost.Pico2W);
 
     /// <summary>The boards FANACOM knows.</summary>
-    public static IReadOnlyList<BoardProfile> All { get; } = [ArtyZ7, Max1000, Teensy41];
+    public static IReadOnlyList<BoardProfile> All { get; } = [ArtyZ7, Max1000, Teensy41, Pico2W];
 
     /// <summary>The highest generator frequency: 50 kHz, and at most a tenth of the frame rate.</summary>
     public const double MaxGeneratorFrequency = 50_000;
@@ -55,7 +64,7 @@ public sealed record BoardProfile(
     public int FrameClocks(Table t) => Engine switch
     {
         EngineKind.Serial => SerialImage.FrameClocks(t),
-        EngineKind.Software => SoftwareImage.FrameClocks(t),
+        EngineKind.Software => SoftwareImage.FrameClocks(t, Cost!),
         _ => HardwareImage.FrameClocks(t),
     };
 
@@ -82,7 +91,7 @@ public sealed record BoardProfile(
     public string Describe(Table t) => Engine switch
     {
         EngineKind.Serial => SerialImage.Describe(t),
-        EngineKind.Software => SoftwareImage.Describe(t),
+        EngineKind.Software => SoftwareImage.Describe(t, Cost!),
         _ => HardwareImage.Describe(t),
     };
 
