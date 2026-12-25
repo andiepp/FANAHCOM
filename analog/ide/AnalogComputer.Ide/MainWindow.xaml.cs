@@ -515,7 +515,7 @@ public partial class MainWindow : Window
 
     private int placingSign;
 
-    private const string EditorHelp = "Click a module, then click on the panel (Shift keeps placing). Drag from an output to an input to plug a cord. Mouse wheel turns a potentiometer (Shift: fine), double click types a value. Right click for weights, time scale, scope channel and another number (A5, LD5 ...); 1 to 4 puts the selected element on a channel. R turns the selected symbol (Shift+R back); drag a cord's segment to move it.";
+    private const string EditorHelp = "Click a module, then click on the panel (Shift keeps placing). Drag from an output to an input to plug a cord. Mouse wheel turns a potentiometer (Shift: fine), double click types a value. Right click for weights, time scale, scope channel and another number (A5, LD5 ...); A to D (or 1 to 4) puts the selected element on a channel. R turns the selected symbol (Shift+R back); drag a cord's segment to move it.";
 
     private readonly List<(Button Button, RackModuleType Type)> libraryButtons = [];
 
@@ -1210,7 +1210,7 @@ public partial class MainWindow : Window
             "Rotate: R turns the selected symbol 90° clockwise, Shift+R counter-clockwise (also in its right-click menu).\n\n" +
             "Potentiometers: mouse wheel ±0.01, Shift + wheel ±0.001, double click to type the value. Right click → Parameter: name, unit and range (full scale).\n\n" +
             "Right click on a cord or an input jack: weight 1 or 10. Right click on an integrator: time scale k0.\n\n" +
-            "Scope: right click → Scope channel, or select an element and press 1 to 4. Hover over a cord or an output for its value.\n\n" +
+            "Scope: right click → Scope channel, or select an element and press A to D (or 1 to 4). Hover over a cord or an output for its value.\n\n" +
             "Run: F8 IC, F5 OP, F7 HOLD, F6 REP. The machine runs while you patch; every change is live. " +
             "Time × is the global time scale: a factor on every integrator's k0 (up to 1000 together).\n\n" +
             "Overload: a red lamp on the symbol when |y| > 1 machine unit; outputs are limited at ±1.25. View → Peak values shows the largest value of the run; " +
@@ -1327,6 +1327,24 @@ public partial class MainWindow : Window
         Check(sim.Error is null, $"machine error: {sim.Error}");
         sim.RunFor(0.1);
         Check(sim.Latest!.Table.Terms.Length == 4, $"terms {sim.Latest!.Table.Terms.Length}");
+
+        // the channel keys: A to D and 1 to 4
+        if (PresentationSource.FromVisual(Panel) is { } source)
+        {
+            var before = doc.Scope.Channels.ToArray();
+            Panel.Select(p.Name, null);
+            Key[] keys = [Key.A, Key.B, Key.C, Key.D, Key.D1, Key.D2, Key.D3, Key.D4];
+            for (int k = 0; k < keys.Length; k++)
+            {
+                Panel.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, keys[k]) { RoutedEvent = Keyboard.KeyDownEvent });
+                Check(doc.Scope.Channels[k % 4] == p.Name, $"key {keys[k]}: channel {PanelPalette.ChannelName(k % 4)}");
+                Undo_Click(this, new RoutedEventArgs());
+                Check(doc.Scope.Channels.SequenceEqual(before), $"key {keys[k]}: undone");
+                Panel.Select(p.Name, null);
+            }
+        }
+        else
+            Check(false, "channel keys: no window to send them to");
 
         // scope channel, delete, undo, redo
         Panel.SetChannel(p.Name, 2);

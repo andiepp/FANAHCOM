@@ -472,7 +472,7 @@ Every change is **live**: the running machine takes it in the next frame.
 ### Scope channels
 
 The scope has four channels, A (yellow), B (blue), C (pink) and D (green).
-Select an element and press **1** to **4**, or right click → Scope channel.
+Select an element and press **A** to **D** (**1** to **4** do the same), or right click → Scope channel.
 The cord takes the channel's colour.
 
 ### Named parameters
@@ -3748,7 +3748,7 @@ generator's example patterns (`patterns`, section 13.6).
 | F2 | Help on the selected element |
 | F5 / F6 / F7 / F8 | OP / REP / HOLD / IC |
 | F9 / F10 | Patch editor / rack |
-| 1 … 4 | Put the selected element on scope channel A … D |
+| A … D, or 1 … 4 | Put the selected element on scope channel A … D |
 | R / Shift+R | Rotate the selected symbol right / left |
 | Del | Delete the selection |
 | Esc | Stop placing |

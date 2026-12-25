@@ -858,6 +858,14 @@ public sealed class PanelView : FrameworkElement
         InvalidateVisual();
     }
 
+    /// <summary>The scope channel a key stands for: A to D as the channels are named, or 1 to 4.</summary>
+    private static int? ChannelOf(Key key) => key switch
+    {
+        >= Key.A and <= Key.D => key - Key.A,
+        >= Key.D1 and <= Key.D4 => key - Key.D1,
+        _ => null,
+    };
+
     protected override void OnKeyDown(KeyEventArgs e)
     {
         if (e.Key == Key.Delete)
@@ -878,9 +886,9 @@ public sealed class PanelView : FrameworkElement
             InvalidateVisual();
             e.Handled = true;
         }
-        else if (Selected is { } name && document.Find(name) is { } el && e.Key is >= Key.D1 and <= Key.D4 && Keyboard.Modifiers == ModifierKeys.None)
+        else if (Selected is { } name && document.Find(name) is { } el && ChannelOf(e.Key) is { } ch && Keyboard.Modifiers == ModifierKeys.None)
         {
-            SetChannel(el.Name, e.Key - Key.D1);
+            SetChannel(el.Name, ch);
             e.Handled = true;
         }
         else if (Selected is { } rname && document.Find(rname) is { } rel && e.Key == Key.R
@@ -915,7 +923,7 @@ public sealed class PanelView : FrameworkElement
         }
     }
 
-    private void Select(string? element, Wire? wire)
+    internal void Select(string? element, Wire? wire)
     {
         Selected = element;
         SelectedWire = wire;
