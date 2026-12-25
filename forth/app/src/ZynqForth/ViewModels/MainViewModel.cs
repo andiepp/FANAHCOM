@@ -357,8 +357,24 @@ public sealed class MainViewModel : ObservableObject
     public string BoardModel
     {
         get => boardModel;
-        private set => Set(ref boardModel, value);
+        private set
+        {
+            if (Set(ref boardModel, value))
+            {
+                OnPropertyChanged(nameof(HasFpgaParts));
+                if (!HasFpgaParts)
+                {
+                    // a board without them: back to what it has
+                    ShowPattern = false;
+                    SelectCore(0);
+                }
+            }
+        }
     }
+
+    /// <summary>The board has the FPGA's parts, a second core and the pattern generator: false for the Teensy 4.1 and
+    /// the Pico 2 W, where the window hides the Core 1 switch and the Pattern tab.</summary>
+    public bool HasFpgaParts => !BoardVersion.IsModule(boardModel);
 
     /// <summary>0..1 while a source is sent, else 0.</summary>
     public double Progress
@@ -369,7 +385,7 @@ public sealed class MainViewModel : ObservableObject
 
     public void SelectCore(int index)
     {
-        if (index < 0 || index >= Cores.Count)
+        if (index < 0 || index >= Cores.Count || (index > 0 && !HasFpgaParts))
         {
             return;
         }

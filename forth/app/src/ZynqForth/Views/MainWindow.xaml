@@ -33,6 +33,7 @@
                                  ToolTip="Show core 0: its terminal, editor, stacks, dictionary and saved source (Ctrl+1)" />
                     <RadioButton Style="{StaticResource Zf.Tab}" GroupName="CoreTab" Content="{Binding Cores[1].TabLabel}" MinWidth="64"
                                  IsChecked="{Binding IsCore1Selected}" Margin="0"
+                                 Visibility="{Binding HasFpgaParts, Converter={StaticResource VisibleWhen}}"
                                  ToolTip="Show core 1: its terminal, editor, stacks, dictionary and saved source (Ctrl+2). A dot: it printed something meanwhile." />
                 </StackPanel>
             </Border>
@@ -66,6 +67,7 @@
                         <RadioButton Style="{StaticResource Zf.Tab}" GroupName="EditorTab" Content="Source" IsChecked="{Binding ShowSource}"
                                      ToolTip="The Forth source editor" />
                         <RadioButton Style="{StaticResource Zf.Tab}" GroupName="EditorTab" Content="Pattern" IsChecked="{Binding ShowPattern}"
+                                     Visibility="{Binding HasFpgaParts, Converter={StaticResource VisibleWhen}}"
                                      ToolTip="The pattern generator: 16 channels on Pmod JA/JB in 5 ns steps" />
                     </StackPanel>
                     <Grid>

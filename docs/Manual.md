@@ -1336,7 +1336,7 @@ definition, fix it and run the definition again.
 
 ### The pattern editor
 
-*Arty Z7-20 and PYNQ-Z2 only: the Teensy 4.1 and the Pico 2 W have no pattern generator.*
+*Arty Z7-20 and PYNQ-Z2 only: the Teensy 4.1 and the Pico 2 W have no pattern generator, and with them the window has no Pattern tab.*
 
 The **Pattern** tab above the editor turns the editor area into the pattern generator's
 editor (section 16.14). The column grows while it is shown; **Source** brings the Forth
@@ -1525,7 +1525,7 @@ hello
 
 ### Two cores
 
-*Arty Z7-20 and PYNQ-Z2 only: the Teensy 4.1 and the Pico 2 W have one core, core 0.*
+*Arty Z7-20 and PYNQ-Z2 only: the Teensy 4.1 and the Pico 2 W have one core, core 0, and with them the window has no Core 1 switch.*
 
 The board runs two Forths, **core 0** and **core 1**. The switch **Core 0 / Core 1** next to
 the connection (Ctrl+1 and Ctrl+2) chooses the core the Forth window shows:
