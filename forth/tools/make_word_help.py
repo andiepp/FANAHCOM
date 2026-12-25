@@ -2,7 +2,9 @@
 """Builds the app's word help (app/src/ZynqForth/Help/words.json) from the manual's word
 reference (docs/Manual.md, chapter 5): every table row with a word, its stack effect and
 description, the internal words described in prose ("`name ( stack )`"), the section, related
-words (the same table) and example lines from the manual's code blocks. The manual stays the
+words (the same table) and example lines from the manual's code blocks. A section that opens
+with a note in italics, "*Arty Z7-20 and PYNQ-Z2 only ...*", gives it to its words as "boards",
+except to the words the note names after "except". The manual stays the
 one place where words are described.
 
 It also checks the help against the kernel's words (tools/hf32.py compiles forth/kernel.fs):
@@ -62,6 +64,7 @@ def main():
     header = None
     para = []
     paragraphs = []                   # (section, text) of chapter 5, for words named only in prose
+    notes = {}                        # section -> (note on the boards, the words it does not hold for)
 
     def add(name, stack, text, sec):
         if name in entries or not name or ' ' in name and not name.startswith(('."', 's"')):
@@ -72,6 +75,11 @@ def main():
     def flush_para():
         text = ' '.join(para)
         para.clear()
+        if text.startswith('*Arty Z7-20 and PYNQ-Z2 only') and text.endswith('*'):
+            # the section's note on the boards, and the words it leaves out
+            head = text.split(':')[0]
+            notes[section] = (clean(text.strip('*')), set(names_in(head.split('except', 1)[1])) if 'except' in head else set())
+            return
         if text:
             paragraphs.append((section, text))
         if not text or not section.startswith(INTERNAL):
@@ -173,6 +181,9 @@ def main():
             if len(ex) == 3:
                 break
         e['examples'] = ex
+        note, others = notes.get(e['section'], ('', set()))
+        if note and n not in others:
+            e['boards'] = note
 
     # coverage against the kernel
     kernel = set(comp.words)

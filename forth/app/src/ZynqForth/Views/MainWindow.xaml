@@ -384,7 +384,7 @@
         <Border Grid.Row="3" Style="{StaticResource Zf.PanelBox}" Padding="4" MaxHeight="260"
                 Visibility="{Binding ShowBoard, Converter={StaticResource VisibleWhen}}">
             <Viewbox Stretch="Uniform" StretchDirection="Both">
-                <controls:BoardView State="{Binding Board}" Model="{Binding BoardModel}" />
+                <controls:BoardView State="{Binding Board}" Model="{Binding BoardModel}" Machine="{Binding Machine}" />
             </Viewbox>
         </Border>
 

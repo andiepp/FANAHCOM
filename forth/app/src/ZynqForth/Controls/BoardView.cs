@@ -11,7 +11,7 @@ namespace ZynqForth.Controls;
 /// pins (level, direction, PWM), the analog readings and the pattern generator's Pmod pins. Drawn at a fixed size; put it in
 /// a Viewbox to scale it. Colours come from the skin (Zf.Board*, Zf.Led*, Zf.Pin*).
 /// </summary>
-public sealed class BoardView : FrameworkElement
+public sealed partial class BoardView : FrameworkElement
 {
     public static readonly DependencyProperty StateProperty = DependencyProperty.Register(
         nameof(State), typeof(BoardState), typeof(BoardView),
@@ -22,6 +22,19 @@ public sealed class BoardView : FrameworkElement
     public static readonly DependencyProperty ModelProperty = DependencyProperty.Register(
         nameof(Model), typeof(string), typeof(BoardView),
         new FrameworkPropertyMetadata(BoardVersion.ArtyZ7, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    /// <summary>The analog machine's live values for a microcontroller board's pins, from the host: an element's
+    /// value by its pin's element ("A", "C1", "A0", "LED0"), a scope channel's element as "A.name", the mode as
+    /// "mode". Null: no values.</summary>
+    public static readonly DependencyProperty MachineProperty = DependencyProperty.Register(
+        nameof(Machine), typeof(IReadOnlyDictionary<string, string>), typeof(BoardView),
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public IReadOnlyDictionary<string, string>? Machine
+    {
+        get => (IReadOnlyDictionary<string, string>?)GetValue(MachineProperty);
+        set => SetValue(MachineProperty, value);
+    }
 
     private const double Width0 = 960;
     private const double Height0 = 210;
@@ -58,6 +71,12 @@ public sealed class BoardView : FrameworkElement
         BoardState? s = State;
 
         dc.DrawRoundedRectangle(pcb, outline, new Rect(0.5, 0.5, Width0 - 1, Height0 - 1), 10, 10);
+        if (ModuleOf is { } module)
+        {
+            DrawModule(dc, module, text, outline);
+            return;
+        }
+
         Label(dc, IsPynqZ2 ? "PYNQ-Z2 · HF32 FORTH" : "ARTY Z7-20 · HF32 FORTH", 16, 12, text, 13, bold: true);
         if (s is null)
         {

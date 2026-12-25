@@ -30,6 +30,19 @@ public partial class App : Application
             }, System.Windows.Threading.DispatcherPriority.Loaded);
             return;
         }
+        // --forthboard <board> <png> [values]: the Forth window's picture of a board (arty-z7-20, pynq-z2, teensy-4.1,
+        // pico-2-w), with sample values of the analog machine or without, then exit
+        if (e.Args.Length >= 3 && e.Args[0] == "--forthboard")
+        {
+            var sample = new Dictionary<string, string>
+            {
+                ["mode"] = "OP", ["A.name"] = "I1", ["A"] = "+0.412", ["B.name"] = "S12", ["B"] = "−0.250",
+                ["C1"] = "in use", ["A0"] = "+0.031", ["A1"] = "−1.000", ["LED0"] = "+0.700",
+            };
+            ZynqForth.Hosting.RenderBoard(e.Args[1], e.Args.Length >= 4 ? sample : null, e.Args[2]);
+            Shutdown();
+            return;
+        }
         // --icon <file.ico> [preview.png]: draw the program's icon (all sizes), then exit
         if (e.Args.Length >= 2 && e.Args[0] == "--icon")
         {

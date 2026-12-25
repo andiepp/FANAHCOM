@@ -13,6 +13,13 @@ public sealed record BoardVersion(string Product, string Firmware, int Protocol,
     public const string ArtyZ7 = "arty-z7-20";
     public const string PynqZ2 = "pynq-z2";
 
+    /// <summary>FANAHCOM's microcontroller boards: one Forth core in software, none of the Arty's pins.</summary>
+    public const string Teensy41 = "teensy-4.1";
+    public const string Pico2W = "pico-2-w";
+
+    /// <summary>True for a board whose Forth core reaches no pins: the board view shows the analog machine's instead.</summary>
+    public static bool IsModule(string board) => board is Teensy41 or Pico2W;
+
     /// <summary>The protocol that addresses cores and multiplexes their terminals.</summary>
     public const int DualCoreProtocol = 3;
 

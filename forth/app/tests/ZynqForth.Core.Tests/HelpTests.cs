@@ -55,6 +55,17 @@ public class HelpTests
     }
 
     [Fact]
+    public void WordsForTheFpgaBoardsOnlySaySo()
+    {
+        // the manual's note at the start of a section, and the words it leaves out
+        Assert.StartsWith("Arty Z7-20 and PYNQ-Z2 only", Help.Value.Find("led!")!.Boards);
+        Assert.StartsWith("Arty Z7-20 and PYNQ-Z2 only", Help.Value.Find("pwm-hz")!.Boards);
+        Assert.Null(Help.Value.Find("ms")!.Boards);
+        Assert.Null(Help.Value.Find("dup")!.Boards);
+        Assert.Null(Help.Value.Find("d!")!.Boards);
+    }
+
+    [Fact]
     public void NameMatchesComeFirst()
     {
         IReadOnlyList<HelpEntry> hits = Help.Value.Search("dup");

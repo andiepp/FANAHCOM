@@ -37,6 +37,7 @@ public sealed class MainViewModel : ObservableObject
     private bool showBoard;
     private bool showPattern;
     private bool isConnected;
+    private IReadOnlyDictionary<string, string>? machine;
     private int busyCount;
     private bool polling;
     private bool boardPolling;
@@ -344,6 +345,13 @@ public sealed class MainViewModel : ObservableObject
         private set => Set(ref board, value);
     }
 
+    /// <summary>The analog machine's values for a microcontroller board's pins, from the host (Hosting.MachinePins).</summary>
+    public IReadOnlyDictionary<string, string>? Machine
+    {
+        get => machine;
+        private set => Set(ref machine, value);
+    }
+
     /// <summary>The board the firmware runs on (its version answer): <see cref="BoardVersion.ArtyZ7"/> or
     /// <see cref="BoardVersion.PynqZ2"/>; the board view draws it.</summary>
     public string BoardModel
@@ -464,6 +472,7 @@ public sealed class MainViewModel : ObservableObject
         statusTimer.Stop();
         boardTimer.Stop();
         afterLineTimer.Stop();
+        Machine = null;
         link?.Dispose();
         link = null;
         client = null;
@@ -728,6 +737,13 @@ public sealed class MainViewModel : ObservableObject
 
     private async Task PollBoardAsync()
     {
+        if (BoardVersion.IsModule(BoardModel))
+        {
+            // a microcontroller board has no board state of Forth's: its picture shows the analog machine's pins
+            Machine = ShowBoard ? Hosting.MachinePins?.Invoke() : null;
+            return;
+        }
+
         if (boardPolling || client is null || busyCount > 0)
         {
             return;

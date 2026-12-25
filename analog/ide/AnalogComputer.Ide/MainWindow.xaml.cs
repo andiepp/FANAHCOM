@@ -765,7 +765,31 @@ public partial class MainWindow : Window
             return;
         string label = $"FANAHCOM on {b.Port}";
         ZynqForth.Hosting.ManualPath = FindManual();      // its Manual button and F1 open FANAHCOM's manual
+        ZynqForth.Hosting.MachinePins = ForthPins;        // its board view of a Teensy 4.1 or Pico 2 W shows the machine's pins
         forthWindow = ZynqForth.Hosting.Open(() => new ForthTransport(() => board?.ForthPort, label), label);
+    }
+
+    /// <summary>The analog machine's values for the Forth window's picture of a microcontroller board: the scope
+    /// channels' elements and values, the analog inputs, the comparators and the lamp the patch uses, the mode.</summary>
+    private IReadOnlyDictionary<string, string>? ForthPins() => board?.Latest is { } s ? PinValues(doc, s) : null;
+
+    internal static Dictionary<string, string> PinValues(PanelDocument d, Snapshot s)
+    {
+        static string Text(double v) => v.ToString("+0.000;−0.000", CultureInfo.InvariantCulture);
+        var pins = new Dictionary<string, string> { ["mode"] = s.RunMode == RunMode.Manual ? s.Mode.ToString() : $"{s.Mode} ({s.RunMode})" };
+        for (int ch = 0; ch < d.Scope.Channels.Length; ch++)
+            if (d.Scope.Channels[ch] is { } name)
+            {
+                pins[PanelPalette.ChannelName(ch) + ".name"] = name;
+                if (s.Has(name))
+                    pins[PanelPalette.ChannelName(ch)] = Text(s.Value(name));
+            }
+        foreach (var e in d.Elements)
+            if (e.Kind == ElementKind.Comparator && s.Has(e.Name))
+                pins[e.Name] = "in use";
+            else if ((e.Kind == ElementKind.Input || e.Name == "LED0") && s.Has(e.Name))
+                pins[e.Name] = Text(s.Value(e.Name));
+        return pins;
     }
 
     private async void StoreStartupPatch()
@@ -1351,6 +1375,8 @@ public partial class MainWindow : Window
         Check(doc.Scope.Channels[2] == p.Name, "channel C");
         sim.RunFor(0.01);
         Check(sim.Latest!.Table.HasSlot(p.Name), "probed potentiometer has a slot");
+        var pins = PinValues(doc, sim.Latest!);     // what the Forth window's picture of a Teensy 4.1 or Pico 2 W shows
+        Check(pins.GetValueOrDefault("C.name") == p.Name && pins.ContainsKey("C") && pins.ContainsKey("mode"), "Forth board view: channel C's element and value");
         Panel.DeleteSelection();
         Check(doc.Find(p.Name) is null && doc.Scope.Channels[2] is null, "deleted with its channel");
         Undo_Click(this, new RoutedEventArgs());

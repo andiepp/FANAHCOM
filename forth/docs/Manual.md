@@ -979,6 +979,8 @@ whatever the base is.
 
 ### 5.10 Board I/O
 
+*Arty Z7-20 and PYNQ-Z2 only, except `ms`, `ms@` and `us@`: on the Teensy 4.1 and the Pico 2 W the words for the LEDs, buttons and switches run, but reach nothing.*
+
 | Word | Stack | Description |
 |---|---|---|
 | `led!` | `( n -- )` | Set LD0..LD3 from bits 0..3 of n (1 = on). |
@@ -1017,6 +1019,8 @@ btn@ .            \ hold BTN1 while pressing Enter: prints 2
 ```
 
 ### 5.11 Shield digital pins
+
+*Arty Z7-20 and PYNQ-Z2 only: on the Teensy 4.1 and the Pico 2 W these words run, but reach no pin.*
 
 The shield connector's digital pins are numbered like their labels on the board:
 
@@ -1085,6 +1089,8 @@ The 16-bit ZYNQ-FORTH had these registers at `$8010`..`$8024`. Sources that use 
 pin words run unchanged; sources that use the register addresses need the new ones.
 
 ### 5.12 Analog inputs
+
+*Arty Z7-20 and PYNQ-Z2 only: on the Teensy 4.1 and the Pico 2 W these words run, but read no pin. The analog inputs of those boards belong to the analog machine: with an input A0 in the patch, `A0 @value` reads it.*
 
 The Zynq contains the **XADC**, a 12-bit analog-to-digital converter. It measures nine
 shield inputs, the chip temperature and six supply voltages. It runs continuously in the
@@ -1157,6 +1163,8 @@ temperature, typically 10–20 °C above the room.
 
 ### 5.13 PWM
 
+*Arty Z7-20 and PYNQ-Z2 only: on the Teensy 4.1 and the Pico 2 W these words run, but reach no pin.*
+
 Four PWM channels, 0..3, make square waves of variable frequency and duty cycle in the
 FPGA, independently of Forth: once set, a channel runs on its own, also while Forth
 computes or waits for input. Each channel drives **any shield digital pin** (section 5.11).
@@ -1215,6 +1223,8 @@ duty cycle as a share of the 3.3 V level, with some scatter at high frequencies.
 | +12 | bit 15 = on, bits 5..0 = pin number |
 
 ### 5.14 Pattern generator
+
+*Arty Z7-20 and PYNQ-Z2 only: on the Teensy 4.1 and the Pico 2 W these words run, but reach no pin.*
 
 The pattern generator plays up to 4096 **steps** on **16 digital channels** in ticks of
 **5 ns**, from its own 200 MHz clock. A step sets all 16 levels for a duration of 1 tick
@@ -1565,6 +1575,8 @@ The analog words `volts@` and `ftemp@` (section 5.12) deliver their readings as 
 
 ### 5.16 Serial interfaces
 
+*Arty Z7-20 and PYNQ-Z2 only: on the Teensy 4.1 and the Pico 2 W these words run, but reach no pin.*
+
 Firmware 3.1 has two UARTs, two SPI masters and an I2C master in the FPGA. Every one of
 their signals can use **any pin** (section 5.11): a peripheral that is opened owns its pins
 until it is closed, and the pins' latch and direction no longer count. Opening a
@@ -1660,6 +1672,8 @@ so leave the other core's peripherals alone. When a core restarts, its periphera
 inputs again; the other core keeps running.
 
 ### 5.17 DDS and tone generator
+
+*Arty Z7-20 and PYNQ-Z2 only: on the Teensy 4.1 and the Pico 2 W these words run, but reach no pin.*
 
 **DDS** (direct digital synthesis): a square wave of any frequency on any pin, from a
 32-bit phase accumulator on the pattern generator's 200 MHz clock. The frequency steps
@@ -1955,6 +1969,8 @@ These words are visible in `words` and can be used, but they mainly exist for th
 
 ### 5.25 Two cores
 
+*Arty Z7-20 and PYNQ-Z2 only: the Teensy 4.1 and the Pico 2 W have one core. There `core#` gives 0 and the locks and `shared` work, but `send` only fills its mailbox and `receive` waits for ever.*
+
 Both cores run the same kernel; `core#` tells a program which one it is on. Each has its own
 128 KB of memory, which the other cannot reach. For working together there are:
 
@@ -2067,6 +2083,8 @@ IDE's run keys alone.
 
 ### 5.27 Line in and line out (Pmod I2S2)
 
+*Arty Z7-20 and PYNQ-Z2 only: the Teensy 4.1 and the Pico 2 W have no Pmod connectors.*
+
 FANAHCOM's analog machine has a codec for a **Digilent Pmod I2S2** on header **JA** (the module's
 jumper JP1 in *SLV*): a stereo A/D for line in and a stereo D/A for line out, 24 bits, at
 48.828 kHz or 97.656 kHz (the 200 MHz clock divided down, so the rates are a little above the
@@ -2123,6 +2141,8 @@ An echo of line in to line out, through Forth, with the left side halved:
 ```
 
 ### 5.28 A/D and D/A (PmodAD1, PmodDA2)
+
+*Arty Z7-20 and PYNQ-Z2 only: the Teensy 4.1 and the Pico 2 W have no Pmod connectors.*
 
 FANAHCOM's analog machine drives two more Digilent modules, both **DC-coupled**, so they reach
 static values (0 Hz), which the I2S2's audio codec cannot: a **PmodAD1** (two 12-bit A/D

@@ -218,6 +218,12 @@ public sealed class HelpWindow : Window
         var body = Text(e.Text, "Zf.Text", 14);
         body.Margin = new Thickness(0, 10, 0, 6);
         detail.Children.Add(body);
+        if (e.Boards is { } boards)
+        {
+            var note = Text(boards, "Zf.Accent", 13);
+            note.Margin = new Thickness(0, 0, 0, 8);
+            detail.Children.Add(note);
+        }
 
         if (e.Related.Count > 0)
         {
@@ -260,7 +266,7 @@ public sealed class HelpWindow : Window
     }
 
     private static string AsText(HelpEntry e) =>
-        $"{e.Name}  {e.Stack}\n{e.Text}\n(Manual {e.Section})" +
+        $"{e.Name}  {e.Stack}\n{e.Text}\n" + (e.Boards is { } boards ? boards + "\n" : "") + $"(Manual {e.Section})" +
         (e.Examples.Count > 0 ? "\n\n" + string.Join("\n", e.Examples) : "");
 
     private void RestorePlace()

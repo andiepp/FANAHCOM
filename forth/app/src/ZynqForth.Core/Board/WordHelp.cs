@@ -11,7 +11,8 @@ public sealed record HelpEntry(
     [property: JsonPropertyName("section")] string Section,
     [property: JsonPropertyName("area")] string Area,
     [property: JsonPropertyName("related")] IReadOnlyList<string> Related,
-    [property: JsonPropertyName("examples")] IReadOnlyList<string> Examples);
+    [property: JsonPropertyName("examples")] IReadOnlyList<string> Examples,
+    [property: JsonPropertyName("boards")] string? Boards = null);     // the boards the word is for, where not all
 
 /// <summary>
 /// The word help and its search: every term of the query must appear in a word's name, stack

@@ -925,8 +925,8 @@ stopped: the frames fall behind (they are counted), and the board keeps answerin
 
 The pins for I2S (7, 8, 20, 21, 23), SPI (11 … 13) and I2C (18, 19) are kept free for later use.
 
-**Forth on one core.** The Forth window shows *one Forth core*. Its board view is the Arty's
-shield and shows no live state with the Teensy, which reports none. The kernel is the Arty's, so
+**Forth on one core.** The Forth window shows *one Forth core*. Its board view draws the Teensy
+with the pins the analog machine uses and their values (section 13.9). The kernel is the Arty's, so
 its start-up line still reads *HF32 Forth on Arty Z7-20*. Everything of chapters 12 … 19 works, with these differences:
 
 - The words of the analog machine (`engine!`, `@value`, `d!`, `pot!`, `ic`, `op`, `single`, …)
@@ -941,6 +941,25 @@ its start-up line still reads *HF32 Forth on Arty Z7-20*. Everything of chapters
   the Teensy's flash.
 
 ![The parameter sweep (sweep.fs) run by the Teensy's Forth core: the table of the ten runs against the theory, and the runs on the scope](images/teensy-sweep.png)
+
+**Which sections of the word reference apply.** The same holds for the Pico 2 W (section 11.3); the
+sections that do not apply say so at their start, and so does the word help (F2).
+
+| Word reference | On the Teensy 4.1 and the Pico 2 W |
+|---|---|
+| 16.1 … 16.9: stacks, arithmetic, logic, comparison, memory, dictionary, terminal, number base | as on the Arty |
+| 16.10 Board I/O | only `ms`, `ms@` and `us@`; the words for LEDs, buttons and switches reach nothing |
+| 16.11 Shield digital pins, 16.13 PWM, 16.14 Pattern generator, 16.16 Serial interfaces, 16.17 DDS and tone generator | the words run, but reach no pin |
+| 16.12 Analog inputs | the words read no pin; an input of the patch is read with `A0 @value` |
+| 16.15 Floating point | as on the Arty |
+| 16.18 … 16.24: defining words, control structures, compiler, comments, interpreter, system variables, internal words | as on the Arty |
+| 16.25 Two cores | one core: `core#` gives 0, the locks and `shared` work, `receive` waits for ever |
+| 16.26 The analog machine | as on the Arty |
+| 16.27 Line in and line out, 16.28 A/D and D/A | not there: no Pmod connectors |
+
+Of the Forth examples in chapter 17, those that only compute and print work; those for LEDs, buttons,
+pins, the pattern generator and two cores do nothing useful on these boards. The hybrid examples of
+chapter 21 work.
 
 **When it stops answering.** The firmware has a watchdog: if it ever stops for 4 seconds, the
 Teensy restarts by itself and runs its startup patch and its saved source, as after a power-up.
@@ -1112,8 +1131,9 @@ read it. Use it in a network you trust, and *Forget the network* before giving t
 
 The notes on *Forth on one core* in section 11.2 apply here as well: the words of the analog machine
 and the timing words act on the Pico; the words for the Arty's own LEDs, pins, PWM and serial
-interfaces run, but reach no pin; there is no second core. The board view shows the Arty's shield and
-no live state.
+interfaces run, but reach no pin; there is no second core. The table in section 11.2 lists which
+sections of the word reference apply. The Forth window's board view draws the Pico with the pins the
+analog machine uses and their values (section 13.9).
 
 **Machine → Store this patch on the board** works as in section 10.7: the Pico then computes the patch
 at every power-up, from a charger or a battery pack, with its scope outputs and comparator pins. The
@@ -1316,6 +1336,8 @@ definition, fix it and run the definition again.
 
 ### The pattern editor
 
+*Arty Z7-20 and PYNQ-Z2 only: the Teensy 4.1 and the Pico 2 W have no pattern generator.*
+
 The **Pattern** tab above the editor turns the editor area into the pattern generator's
 editor (section 16.14). The column grows while it is shown; **Source** brings the Forth
 editor back. A pattern is a row of **steps**: each step sets the 16 channels to high or low
@@ -1460,6 +1482,16 @@ board as Forth sees it, read four times a second:
 
 The view only reads: Forth's I/O is never changed by it.
 
+**Teensy 4.1 and Pico 2 W.** Forth's words reach no pin of these boards, so the view shows what the
+analog machine does with them instead: the board from above, its USB connector at the left, every pin
+with its name (on the Pico also its physical number), and in colour the pins FANAHCOM uses: the scope
+outputs A … D, the comparators C1 … C4, the analog inputs and, on the Teensy, the LED. While the IDE
+is connected, a scope output shows the element on that channel and its value, an analog input of the
+patch its value, and a comparator of the patch *in use*; the mode is at the top right. The values are
+in machine units and come from the IDE, about four times a second.
+
+![The board view with a Pico 2 W](images/app-board-pico2w.png)
+
 ### A worked session
 
 This session writes a small program, tries it, and makes it start with the board. The
@@ -1492,6 +1524,8 @@ hello
 7. To remove it, untick **Autostart** (the source stays in flash) or click **Erase**.
 
 ### Two cores
+
+*Arty Z7-20 and PYNQ-Z2 only: the Teensy 4.1 and the Pico 2 W have one core, core 0.*
 
 The board runs two Forths, **core 0** and **core 1**. The switch **Core 0 / Core 1** next to
 the connection (Ctrl+1 and Ctrl+2) chooses the core the Forth window shows:
@@ -2003,6 +2037,8 @@ whatever the base is.
 
 ### Board I/O
 
+*Arty Z7-20 and PYNQ-Z2 only, except `ms`, `ms@` and `us@`: on the Teensy 4.1 and the Pico 2 W the words for the LEDs, buttons and switches run, but reach nothing.*
+
 | Word | Stack | Description |
 |---|---|---|
 | `led!` | `( n -- )` | Set LD0..LD3 from bits 0..3 of n (1 = on). |
@@ -2041,6 +2077,8 @@ btn@ .            \ hold BTN1 while pressing Enter: prints 2
 ```
 
 ### Shield digital pins
+
+*Arty Z7-20 and PYNQ-Z2 only: on the Teensy 4.1 and the Pico 2 W these words run, but reach no pin.*
 
 The shield connector's digital pins are numbered like their labels on the board:
 
@@ -2109,6 +2147,8 @@ The 16-bit ZYNQ-FORTH had these registers at `$8010`..`$8024`. Sources that use 
 pin words run unchanged; sources that use the register addresses need the new ones.
 
 ### Analog inputs
+
+*Arty Z7-20 and PYNQ-Z2 only: on the Teensy 4.1 and the Pico 2 W these words run, but read no pin. The analog inputs of those boards belong to the analog machine: with an input A0 in the patch, `A0 @value` reads it.*
 
 The Zynq contains the **XADC**, a 12-bit analog-to-digital converter. It measures nine
 shield inputs, the chip temperature and six supply voltages. It runs continuously in the
@@ -2181,6 +2221,8 @@ temperature, typically 10–20 °C above the room.
 
 ### PWM
 
+*Arty Z7-20 and PYNQ-Z2 only: on the Teensy 4.1 and the Pico 2 W these words run, but reach no pin.*
+
 Four PWM channels, 0..3, make square waves of variable frequency and duty cycle in the
 FPGA, independently of Forth: once set, a channel runs on its own, also while Forth
 computes or waits for input. Each channel drives **any shield digital pin** (section 16.11).
@@ -2239,6 +2281,8 @@ duty cycle as a share of the 3.3 V level, with some scatter at high frequencies.
 | +12 | bit 15 = on, bits 5..0 = pin number |
 
 ### Pattern generator
+
+*Arty Z7-20 and PYNQ-Z2 only: on the Teensy 4.1 and the Pico 2 W these words run, but reach no pin.*
 
 The pattern generator plays up to 4096 **steps** on **16 digital channels** in ticks of
 **5 ns**, from its own 200 MHz clock. A step sets all 16 levels for a duration of 1 tick
@@ -2589,6 +2633,8 @@ The analog words `volts@` and `ftemp@` (section 16.12) deliver their readings as
 
 ### Serial interfaces
 
+*Arty Z7-20 and PYNQ-Z2 only: on the Teensy 4.1 and the Pico 2 W these words run, but reach no pin.*
+
 Firmware 3.1 has two UARTs, two SPI masters and an I2C master in the FPGA. Every one of
 their signals can use **any pin** (section 16.11): a peripheral that is opened owns its pins
 until it is closed, and the pins' latch and direction no longer count. Opening a
@@ -2684,6 +2730,8 @@ so leave the other core's peripherals alone. When a core restarts, its periphera
 inputs again; the other core keeps running.
 
 ### DDS and tone generator
+
+*Arty Z7-20 and PYNQ-Z2 only: on the Teensy 4.1 and the Pico 2 W these words run, but reach no pin.*
 
 **DDS** (direct digital synthesis): a square wave of any frequency on any pin, from a
 32-bit phase accumulator on the pattern generator's 200 MHz clock. The frequency steps
@@ -2979,6 +3027,8 @@ These words are visible in `words` and can be used, but they mainly exist for th
 
 ### Two cores
 
+*Arty Z7-20 and PYNQ-Z2 only: the Teensy 4.1 and the Pico 2 W have one core. There `core#` gives 0 and the locks and `shared` work, but `send` only fills its mailbox and `receive` waits for ever.*
+
 Both cores run the same kernel; `core#` tells a program which one it is on. Each has its own
 128 KB of memory, which the other cannot reach. For working together there are:
 
@@ -3091,6 +3141,8 @@ IDE's run keys alone.
 
 ### Line in and line out (Pmod I2S2)
 
+*Arty Z7-20 and PYNQ-Z2 only: the Teensy 4.1 and the Pico 2 W have no Pmod connectors.*
+
 FANAHCOM's analog machine has a codec for a **Digilent Pmod I2S2** on header **JA** (the module's
 jumper JP1 in *SLV*): a stereo A/D for line in and a stereo D/A for line out, 24 bits, at
 48.828 kHz or 97.656 kHz (the 200 MHz clock divided down, so the rates are a little above the
@@ -3147,6 +3199,8 @@ An echo of line in to line out, through Forth, with the left side halved:
 ```
 
 ### A/D and D/A (PmodAD1, PmodDA2)
+
+*Arty Z7-20 and PYNQ-Z2 only: the Teensy 4.1 and the Pico 2 W have no Pmod connectors.*
 
 FANAHCOM's analog machine drives two more Digilent modules, both **DC-coupled**, so they reach
 static values (0 Hz), which the I2S2's audio codec cannot: a **PmodAD1** (two 12-bit A/D
@@ -3220,7 +3274,9 @@ A sawtooth on D/A channel A, and input A0 copied to D/A channel B through Forth:
 ## Forth examples
 
 Each example can be typed at the terminal line by line. The ones that loop until a key is
-pressed stop on any key. An input line holds 80 characters, so longer definitions are split
+pressed stop on any key. On the Teensy 4.1 and the Pico 2 W only the examples that compute and
+print work; those for LEDs, buttons, pins, the pattern generator and two cores do nothing useful there
+(section 11.2). An input line holds 80 characters, so longer definitions are split
 over several lines or into smaller words, as in the button counter.
 
 ### LEDs and buttons
