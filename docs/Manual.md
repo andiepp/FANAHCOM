@@ -8,7 +8,7 @@ platforms: in the FPGA of a Digilent Arty Z7-20 or a TUL PYNQ-Z2, or purely in s
 Teensy 4.1 or a Raspberry Pi Pico 2 W (section 1.1). This manual covers all of it: the IDE and the analog machine, the Forth
 cores and their window, Python scripts, and how the parts work together.
 
-As of 2026-12-25, for FANAHCOM 1.4.1 with firmware 2.3 (Teensy 4.1: firmware 3.1; Pico 2 W:
+As of 2026-12-25, for FANAHCOM 1.4.2 with firmware 2.3 (Teensy 4.1: firmware 3.1; Pico 2 W:
 firmware 4.3).
 
 ![The patch editor with the harmonic oscillator](images/editor.png)
@@ -3918,10 +3918,10 @@ In the **Forth cores**:
 
 | | Version |
 |---|---|
-| FANAHCOM | 1.4.1 (1.4: without the scope channel keys A to D; 1.3.1: without the Pico 2 W; 1.2: without the PmodAD1 and PmodDA2; 1.1: without the PYNQ-Z2's boot image and the Teensy 4.1; 1.0: without line in and line out) |
+| FANAHCOM | 1.4.2 (1.4.1: without the Forth window's board views of the Teensy 4.1 and the Pico 2 W; 1.4: without the scope channel keys A to D; 1.3.1: without the Pico 2 W; 1.2: without the PmodAD1 and PmodDA2; 1.1: without the PYNQ-Z2's boot image and the Teensy 4.1; 1.0: without line in and line out) |
 | Firmware (ARM program) | 2.3, continuing FANACOM's numbering; the hello says wrapper 3.5, firmware 2.3 and the board (2.2: without the PmodAD1 and PmodDA2; 2.1: without the board, read as an Arty Z7-20; 2.0: without line in and line out) |
-| IDE | 1.4.1 |
-| Python package `fanahcom` | 1.4.1 |
+| IDE | 1.4.2 |
+| Python package `fanahcom` | 1.4.2 |
 | Analog machine | FANACOM 1.3.1 (Arty Z7-20), with the hybrid link; the MAX1000's accelerometer from FANACOM 1.4 |
 | Teensy 4.1 firmware | 3.1: the analog machine in software, one Forth core, the stream and the board's LED; the hello says wrapper 2.2, firmware 3.1 |
 | Pico 2 W firmware | 4.3: the analog machine in software, one Forth core, WiFi; the hello says wrapper 2.1, firmware 4.3 |

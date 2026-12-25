@@ -13,7 +13,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <AssemblyName>FANAHCOM</AssemblyName>
-    <Version>1.4.1</Version>
+    <Version>1.4.2</Version>
     <Product>FANAHCOM</Product>
     <Authors>Dr. Andreas Eppinger</Authors>
     <Description>FANAHCOM, the FPGA hybrid computer: the analog machine on a patch panel with classic symbols, live SIM or the board, scope; the Forth and Python windows.</Description>

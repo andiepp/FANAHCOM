@@ -62,17 +62,17 @@ print(r.peak["S1"], r.capture["S1"][:5])
 
 The [releases page](https://github.com/andiepp/FANAHCOM/releases) has:
 
-- **FANAHCOM-Board-1.4.1.zip**: the boot image for the Arty Z7-20's flash and the script that
+- **FANAHCOM-Board-1.4.2.zip**: the boot image for the Arty Z7-20's flash and the script that
   writes it (AMD Vitis 2023.2 needed for that, free of charge);
-- **FANAHCOM-Board-PYNQ-Z2-1.4.1.zip**: the same for a TUL **PYNQ-Z2** (the same Zynq-7020; no PWM
+- **FANAHCOM-Board-PYNQ-Z2-1.4.2.zip**: the same for a TUL **PYNQ-Z2** (the same Zynq-7020; no PWM
   audio, no analog inputs A6 … A11, manual section 2.3);
-- **FANAHCOM-Board-Teensy41-1.4.1.zip**: the firmware for a PJRC **Teensy 4.1**, written with the
+- **FANAHCOM-Board-Teensy41-1.4.2.zip**: the firmware for a PJRC **Teensy 4.1**, written with the
   Teensy Loader (manual section 11.2);
-- **FANAHCOM-Board-Pico2W-1.4.1.zip**: the firmware for a **Raspberry Pi Pico 2 W**, copied onto the
+- **FANAHCOM-Board-Pico2W-1.4.2.zip**: the firmware for a **Raspberry Pi Pico 2 W**, copied onto the
   board like onto a USB stick (manual sections 2.6 and 11.3);
-- **FANAHCOM-IDE-1.4.1-win-x64.zip**: the IDE for Windows 10/11 (64 bit, no installation, its
+- **FANAHCOM-IDE-1.4.2-win-x64.zip**: the IDE for Windows 10/11 (64 bit, no installation, its
   own .NET runtime), with the Python package, the examples and the manual;
-- **FANAHCOM-Manual-1.4.1.pdf**: the user manual.
+- **FANAHCOM-Manual-1.4.2.pdf**: the user manual.
 
 On the **Teensy 4.1** (one Cortex-M7 at 600 MHz) FANAHCOM runs in software: the same analog
 machine, bit for bit, in frames of 2 … 20 µs, and one Forth core in a simulator of the HF32
