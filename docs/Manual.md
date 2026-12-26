@@ -1092,6 +1092,33 @@ The capacitor is a choice between a smooth and a fast output (the figures are ca
 This differs from the Arty, whose pulses are much faster and need only 10 nF (section 10.2). For a
 phase portrait, set the oscilloscope to XY with a filter each at channels A and B.
 
+**A smoother and faster output: the active filter.** An operational amplifier with two resistors and
+two capacitors (a Sallen-Key low-pass of the second order) removes the ripple almost completely and
+still passes faster signals than the filter above. Its output is also a low-resistance one, so a cable
+or a load of a few kilohms does not change the voltage. It takes the place of the resistor and the
+capacitor above, one for each output you use:
+
+![The active output filter for one scope channel](images/pico-output-filter.png)
+
+| Filter | Passes signals up to | Ripple that stays, about |
+|---|---|---|
+| 1 kΩ and 100 nF (above) | 1.6 kHz | 0.06 V |
+| active filter, C1 10 nF and C2 4.7 nF | 2.3 kHz | 0.001 V |
+| active filter, C1 4.7 nF and C2 2.2 nF | 5 kHz | 0.005 V |
+
+The figures are calculated; one step of the output is 0.003 V. Notes on the parts:
+
+- **The amplifier** must work from a single 5 V supply, accept inputs down to 0 V, drive its output
+  close to both supply rails, and be fast: 10 MHz or more, as a slow one lets the pulses through. The
+  MCP6024 holds four such amplifiers in one package of 14 pins, enough for the channels A to D. Its
+  supply is VBUS, physical pin 40, which carries the 5 V of the USB cable, and GND; put 100 nF and
+  10 µF between the two, close to the package.
+- **R1 and R2**: 10 kΩ, 1 %. **C1 and C2**: 5 %, as film or C0G (NP0) ceramic capacitors; other
+  ceramic types change their value with the voltage and distort the signal.
+- **R3**, 100 Ω, keeps the amplifier steady when a long cable hangs at the output.
+- The output stays between 0.33 V and 2.97 V for −1 to +1 MU, as in the table of voltages above; the
+  amplifier neither amplifies nor shifts it.
+
 #### WiFi
 
 By WiFi the IDE, the Forth window and the Python window work as over the cable, and the Pico needs only
